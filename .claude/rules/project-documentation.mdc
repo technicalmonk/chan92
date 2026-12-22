@@ -1,0 +1,37 @@
+---
+description: Core documentation framework for software projects
+globs: 
+alwaysApply: false
+---
+---
+description: Core documentation framework for software projects
+globs: ["**/*.md", "**/*.ts", "**/*.js", "**/*.jsx", "**/*.tsx"]
+alwaysApply: true
+---
+
+# Project Documentation Framework
+
+Always structure project documentation according to the following framework:
+
+## Core Documentation Files
+
+- **plans.md**: Overall project architecture and technical approach
+- **tasks.md**: Prioritized implementation tasks with clear requirements
+- **expand.md**: Items needing further definition or exploration
+- **memory.md**: Completed tasks and implementation notes
+
+## Documentation Standards
+
+- Maintain hierarchical structure with clear sections
+- Include technical diagrams using UML or C4 model when appropriate
+- Separate strategic considerations from tactical implementation details
+- Cross-reference related components and documentation sections
+- Keep documentation updated with implementation decisions
+
+## Progressive Refinement Process
+
+- Regularly migrate items from expand.md to tasks.md as they become well-defined
+- Update plans.md with evolving architectural decisions
+- Move completed tasks from tasks.md to memory.md with implementation notes
+- Document lessons learned and best practices
+

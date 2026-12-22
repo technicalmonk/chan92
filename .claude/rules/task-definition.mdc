@@ -1,0 +1,35 @@
+---
+description: Standards for task definition and management in tasks.md
+globs: 
+alwaysApply: false
+---
+---
+description: Standards for task definition and management in tasks.md
+globs: ["**/tasks.md", "**/task/**", "**/*task*.*"] 
+alwaysApply: false
+---
+
+# Task Definition Standards
+
+When defining implementation tasks:
+
+## Required Elements for tasks.md
+
+- Ordered Product Requirements Document (PRD) items
+- Specific implementation rules and constraints
+- File tagging and organization structure
+- Task dependencies and execution sequence
+- Acceptance criteria for each task
+- Implementation guidance and technical considerations
+- Resource requirements and estimated effort
+
+## Task Structure
+
+- Break down implementation into discrete, manageable tasks
+- Prioritize tasks based on dependencies and business value
+- Tag tasks with relevant file paths and components
+- Include technical context necessary for implementation
+- Define clear acceptance criteria for each task
+- Structure tasks in hierarchical order of implementation
+
+- Mark tasks with appropriate status indicators

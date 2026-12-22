@@ -1,0 +1,33 @@
+---
+description: Guidelines for defining items that need further exploration
+globs: 
+alwaysApply: false
+---
+---
+description: Guidelines for defining items that need further exploration
+globs: ["**/expand.md"]
+alwaysApply: false
+---
+
+# Expansion Items Guidelines
+
+When working with items requiring further definition:
+
+## Required Elements for expand.md
+
+- Tasks requiring further exploration and definition
+- Complex features needing additional research
+- Optional enhancements for future consideration
+- Items requiring stakeholder clarification
+- Technical debt considerations for later phases
+- Advanced features requiring specialized expertise
+
+## Refinement Process
+
+- Document specific questions or areas needing clarification
+- Include implementation alternatives being considered
+- Reference relevant technical documentation or examples
+- Specify information needed to move to tasks.md
+- Tag items with priority level for future refinement
+
+- Include preliminary technical approaches where possible

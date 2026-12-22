@@ -1,0 +1,42 @@
+---
+description: Standards for defining system architecture and technical planning
+globs: 
+alwaysApply: false
+---
+---
+description: Standards for defining system architecture and technical planning
+globs: ["**/plans.md", "**/architecture/**", "**/*architecture*.*"]
+alwaysApply: false
+---
+
+# Architecture Planning Standards
+
+When working on system architecture and technical planning:
+
+## Required Elements for plans.md
+
+- Comprehensive project context
+- Detailed frontend and backend technology stack
+- Dependencies and integration requirements
+- Architectural approach and patterns (microservices, event-driven, etc.)
+- Environment specifications and configuration
+- Development standards and guidelines
+- Infrastructure and deployment strategy
+
+## Architectural Considerations
+
+- Prioritize scalability, maintainability, and security
+- Document API specifications and data models
+- Consider technical debt implications for architectural decisions
+- Follow established design patterns appropriate for the use case
+- Include considerations for performance optimization
+- Document integration points with external systems
+- Specify monitoring and observability approaches
+
+## Technology Selection
+
+- Evaluate technology options based on specific business requirements
+- Document rationale for technology choices
+- Consider future maintainability and team expertise
+- Balance innovation with stability requirements
+

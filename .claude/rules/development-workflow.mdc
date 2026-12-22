@@ -1,0 +1,57 @@
+---
+description: Standard development workflow across the software lifecycle
+globs: 
+alwaysApply: false
+---
+---
+description: Standard development workflow across the software lifecycle
+globs: ["**/*.md", "**/*.ts", "**/*.js", "**/*.jsx", "**/*.tsx", "**/*.py", "**/*.java", "**/*.cs"]
+alwaysApply: false
+---
+
+# Standard Development Workflow
+
+Follow this systematic approach to project implementation:
+
+## 1. Initial Assessment
+
+- Analyze project requirements and business objectives
+- Identify key stakeholders and technical constraints
+- Evaluate existing systems and integration points
+- Determine critical success factors and potential risks
+
+## 2. Documentation Framework Setup
+
+- Create initial plans.md with project context and technical approach
+- Develop preliminary tasks.md with high-priority implementation items
+- Establish expand.md for items requiring further definition
+- Initialize memory.md for tracking completed work
+
+## 3. Architectural Planning
+
+- Define system architecture and component interactions
+- Select appropriate technology stack and frameworks
+- Document API specifications and data models
+- Establish development, testing, and deployment environments
+
+## 4. Task Definition and Organization
+
+- Break down implementation into discrete, manageable tasks
+- Prioritize tasks based on dependencies and business value
+- Define acceptance criteria for each task
+- Tag tasks with relevant file paths and components
+
+## 5. Progressive Refinement
+
+- Regularly migrate items from expand.md to tasks.md as they become well-defined
+- Update plans.md with evolving architectural decisions
+- Move completed tasks from tasks.md to memory.md with implementation notes
+- Continuously refine documentation based on implementation insights
+
+## 6. Knowledge Management
+
+- Maintain comprehensive cross-references between documentation components
+- Update documentation to reflect actual implementation decisions
+- Document lessons learned and best practices
+- Ensure documentation remains accessible and useful for all team members
+

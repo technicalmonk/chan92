@@ -1,28 +1,29 @@
+"use client";
+
 import { useState, useEffect } from 'react';
 
-// Component for displaying LLM connection status
 export default function LLMStatus() {
-  // State for LLM connection status
   const [connected, setConnected] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  
-  // Effect to check LLM availability and models on component mount
+
   useEffect(() => {
     const checkConnection = async () => {
       setLoading(true);
       try {
-        // Use the new API endpoint to get both availability and models
-        const response = await fetch('/api/llm');
-        
-        if (response.ok) {
-          const data = await response.json();
-          setConnected(data.available);
-          setModels(data.models || []);
-        } else {
-          setConnected(false);
-          setModels([]);
+        let data: { connected?: boolean; models?: string[] } = {};
+
+        try {
+          const response = await fetch('/api/koboldcpp');
+          if (response.ok) {
+            data = await response.json();
+          }
+        } catch {
+          data = { connected: false, models: [] };
         }
+
+        setConnected(data.connected === true);
+        setModels(data.models || []);
       } catch (error) {
         console.error('Error checking LLM status:', error);
         setConnected(false);
@@ -31,17 +32,21 @@ export default function LLMStatus() {
         setLoading(false);
       }
     };
-    
-    // Check connection immediately
+
     checkConnection();
-    
-    // Setup interval to check connection every 30 seconds
     const interval = setInterval(checkConnection, 30000);
-    
-    // Clean up interval on component unmount
     return () => clearInterval(interval);
   }, []);
-  
+
+  let statusText: string;
+  if (loading) {
+    statusText = 'Checking LLM...';
+  } else if (connected) {
+    statusText = 'Koboldcpp Connected';
+  } else {
+    statusText = 'No LLM Connected';
+  }
+
   return (
     <div className="flex flex-col items-end">
       <div className="flex items-center gap-2">
@@ -51,14 +56,10 @@ export default function LLMStatus() {
           }`}
         ></span>
         <span className="text-sm text-gray-500 dark:text-gray-400">
-          {loading 
-            ? 'Checking LLM...' 
-            : connected 
-              ? 'LM Studio Connected' 
-              : 'LM Studio Disconnected'}
+          {statusText}
         </span>
       </div>
-      
+
       {connected && models.length > 0 && (
         <div className="text-xs text-gray-400 mt-1">
           Available models: {models.slice(0, 2).join(', ')}
@@ -67,4 +68,4 @@ export default function LLMStatus() {
       )}
     </div>
   );
-} 
+}

@@ -54,7 +54,7 @@ export default function PostsPage() {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold mb-6">Saved LM Studio Responses</h1>
+      <h1 className="text-3xl font-bold mb-6">Saved Koboldcpp Responses</h1>
       
       {loading && (
         <div className="flex justify-center my-8">
@@ -70,7 +70,7 @@ export default function PostsPage() {
       
       {!loading && posts.length === 0 && (
         <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 px-4 py-3 rounded mb-4">
-          No saved posts found. Generate responses with LM Studio to see them here.
+          No saved posts found. Generate responses with Koboldcpp to see them here.
         </div>
       )}
       

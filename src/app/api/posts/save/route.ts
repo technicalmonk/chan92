@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
 ## User Query
 ${prompt}
 
-## LM Studio Response
+## Koboldcpp Response
 ${response}
 
 ---

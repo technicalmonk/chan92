@@ -1,0 +1,34 @@
+---
+description: Standards for documenting completed implementation work
+globs: 
+alwaysApply: false
+---
+---
+description: Standards for documenting completed implementation work
+globs: ["**/memory.md"]
+alwaysApply: false
+---
+
+# Implementation Documentation Standards
+
+When documenting completed implementation work:
+
+## Required Elements for memory.md
+
+- Completed tasks log and implementation notes
+- Lessons learned and implementation insights
+- Technical decisions and their outcomes
+- Challenges encountered and resolution approaches
+- Performance metrics and optimization results
+- Repository of knowledge for future reference
+
+## Documentation Structure
+
+- Organize by feature or component area
+- Include implementation date and contributor information
+- Document any deviations from original plans and rationale
+- Include performance metrics and test results where applicable
+- Reference related documentation and code locations
+- Document known limitations or future improvement areas
+- Highlight successes and solutions to complex problems
+

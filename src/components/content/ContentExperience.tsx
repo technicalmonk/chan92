@@ -3,35 +3,40 @@ import { Document, extractTextFromDocument } from '@/services/book';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import ExportButton from './ExportButton';
-import { generatePlatformContent } from '@/services/lmstudio';
+import { generatePlatformContent as generatePlatformContentKoboldcpp } from '@/services/koboldcpp';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import './ContentStyles.css';
+import ContentParameters, { GenerationParameters, defaultParameters } from './ContentParameters';
+import ProgressBar from './ProgressBar';
+import RegenerationControls from './RegenerationControls';
+// Import new platform-specific components
+import RedditView from './platforms/RedditView';
+import ChanView from './platforms/ChanView';
+import TwitterView from './platforms/TwitterView';
+import BlogView from './platforms/BlogView';
+// Import content types
+import { ContentType as PlatformContentType } from '@/types/content';
 
 // Content types
-type ContentType = 'reddit' | '4chan' | 'twitter' | 'blog';
+type ContentType = PlatformContentType;
+type RegenerationLevel = 'all' | 'section' | 'element';
 
 // Props for the ContentExperience component
 interface ContentExperienceProps {
   document: Document | null;
 }
 
-// Generation parameters interface
-interface GenerationParameters {
-  focus: string;
-  emphasis: string;
-  tone: string;
-  depth: 'light' | 'standard' | 'in-depth';
+// Content generation history interface for tracking iterations
+interface ContentHistory {
+  timestamp: number;
+  content: string;
+  parameters: GenerationParameters;
 }
-
-// Default generation parameters
-const defaultParameters: GenerationParameters = {
-  focus: '',
-  emphasis: '',
-  tone: 'casual',
-  depth: 'standard'
-};
 
 // Component for displaying content in a tabbed interface
 export default function ContentExperience({ document }: ContentExperienceProps) {
+  const { preferences } = usePreferences();
+  const [activeProvider] = useState<'koboldcpp'>('koboldcpp');
   // State for selected tab
   const [activeTab, setActiveTab] = useState<ContentType>('reddit');
   
@@ -43,6 +48,26 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
     '4chan': '',
     twitter: '',
     blog: ''
+  });
+  
+  // State for content history (for iteration tracking and reverting)
+  const [_contentHistory, setContentHistory] = useState<{
+    [key in ContentType]: ContentHistory[];
+  }>({
+    reddit: [],
+    '4chan': [],
+    twitter: [],
+    blog: []
+  });
+
+  // State for current iteration index
+  const [_currentIteration, setCurrentIteration] = useState<{
+    [key in ContentType]: number;
+  }>({
+    reddit: 0,
+    '4chan': 0,
+    twitter: 0,
+    blog: 0
   });
   
   // State for loading status
@@ -83,57 +108,58 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
   // State for generation parameters
   const [parameters, setParameters] = useState<GenerationParameters>(defaultParameters);
   
-  // Effect to fetch available models
+  // State for showing comparison view
+  const [_showComparison, _setShowComparison] = useState<boolean>(false);
+
+  // State for comparison iterations
+  const [_comparisonIterations, _setComparisonIterations] = useState<{
+    first: number;
+    second: number;
+  }>({
+    first: 0,
+    second: 0
+  });
+  
   useEffect(() => {
     const fetchModels = async () => {
       try {
         console.log('Fetching available models from API');
-        setProcessingStatus('Connecting to LM Studio...');
-        
-        const response = await fetch('/api/lmstudio');
-        console.log('Models API response status:', response.status);
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log('Models API response data:', data);
-          
-          if (data.connected && data.models && Array.isArray(data.models) && data.models.length > 0) {
-            console.log('Setting available models:', data.models);
-            setAvailableModels(data.models);
-            setSelectedModel(data.models[0]);
-            setProcessingStatus('Connected to LM Studio');
-            setTimeout(() => setProcessingStatus(''), 2000);
-          } else {
-            console.warn('No models available from API or LM Studio is not available');
-            setAvailableModels([]);
-            setSelectedModel('');
-            setProcessingStatus('LM Studio not available - using offline mode');
-            setTimeout(() => setProcessingStatus(''), 3000);
+        setProcessingStatus('Connecting to Koboldcpp...');
+
+        let data: { connected?: boolean; models?: string[] } | null = null;
+
+        try {
+          const response = await fetch('/api/koboldcpp');
+          if (response.ok) {
+            data = await response.json();
           }
+        } catch {
+          data = null;
+        }
+
+        if (data?.connected && data.models && Array.isArray(data.models) && data.models.length > 0) {
+          setAvailableModels(data.models);
+          setSelectedModel(data.models[0]);
+          setProcessingStatus('Connected to Koboldcpp');
+          setTimeout(() => setProcessingStatus(''), 2000);
         } else {
-          console.error('Error fetching models, status:', response.status);
           setAvailableModels([]);
           setSelectedModel('');
-          setProcessingStatus('LM Studio not available - using offline mode');
+          setProcessingStatus('Koboldcpp not available - using offline mode');
           setTimeout(() => setProcessingStatus(''), 3000);
         }
       } catch (error) {
         console.error('Error fetching models:', error);
         setAvailableModels([]);
         setSelectedModel('');
-        setProcessingStatus('LM Studio not available - using offline mode');
+        setProcessingStatus('LLM provider not available - using offline mode');
         setTimeout(() => setProcessingStatus(''), 3000);
       }
     };
-    
+
     fetchModels();
-    
-    // Set up polling to periodically check for model availability
-    const modelCheckInterval = setInterval(fetchModels, 30000); // Check every 30 seconds
-    
-    return () => {
-      clearInterval(modelCheckInterval);
-    };
+    const modelCheckInterval = setInterval(fetchModels, 30000);
+    return () => clearInterval(modelCheckInterval);
   }, []);
   
   // Effect to generate content when document changes
@@ -194,7 +220,7 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
   };
   
   // Function to handle parameter change
-  const handleParameterChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const _handleParameterChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setParameters(prev => ({
       ...prev,
@@ -212,8 +238,8 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
     setParameters(defaultParameters);
   };
   
-  // Function to regenerate content
-  const handleRegenerate = async () => {
+  // Function to handle targeted content regeneration
+  const handleTargetedRegeneration = async (level: RegenerationLevel, targetId?: string) => {
     if (!document || !markdownContent) {
       console.log("Cannot regenerate: no document or markdown content available");
       setProcessingStatus("No document or content available");
@@ -222,10 +248,10 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
     }
     
     try {
-      console.log(`Regenerating ${activeTab} content`);
+      console.log(`Regenerating ${activeTab} content with level: ${level}${targetId ? `, target: ${targetId}` : ''}`);
       setProcessingStatus(`Regenerating ${activeTab} content...`);
-      await generateContentForType(activeTab, markdownContent);
-      setProcessingStatus("Content regenerated successfully");
+      await generateContentForType(activeTab, markdownContent, level, targetId);
+      setProcessingStatus(`Content regenerated successfully at ${level} level`);
       setTimeout(() => setProcessingStatus(""), 3000);
     } catch (error) {
       console.error("Regeneration error:", error);
@@ -233,6 +259,11 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
       setProcessingStatus(`Error: ${errorMsg}`);
       setTimeout(() => setProcessingStatus(""), 5000);
     }
+  };
+  
+  // Function to regenerate content (keeping for backward compatibility)
+  const handleRegenerate = async () => {
+    await handleTargetedRegeneration('all');
   };
   
   // Function to simulate progress updates for a content type
@@ -262,112 +293,109 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
   };
   
   // Function to generate content for a specific type
-  const generateContentForType = async (type: ContentType, markdown?: string) => {
-    if (!document) {
-      console.error('Cannot generate content: No document available');
-      return;
-    }
-    
-    console.log(`Starting content generation for ${type}`);
-    setLoading(prev => ({ ...prev, [type]: true }));
-    
-    // Start progress simulation
-    const stopProgress = simulateProgress(type);
+  const generateContentForType = async (type: ContentType, markdown?: string, level: RegenerationLevel = 'all', targetId?: string) => {
+    if (!document) return;
     
     try {
-      // Use provided markdown or extract text from the document
-      const bookText = markdown || markdownContent || await extractTextFromDocument(document);
-      console.log(`Prepared book text of length ${bookText.length} characters`);
+      // Set loading state for this content type
+      setLoading(prev => ({ ...prev, [type]: true }));
       
-      // If we got new markdown, update the state
-      if (!markdown && bookText !== markdownContent) {
-        setMarkdownContent(bookText);
+      // Start progress simulation
+      simulateProgress(type);
+      
+      // Use provided markdown or existing markdown content
+      const contentMarkdown = markdown || markdownContent;
+      
+      if (!contentMarkdown) {
+        throw new Error('No content available for generation');
       }
       
-      // Get user preferences for style if available
-      let style = parameters.tone;
-      try {
-        // Check if we're in a browser environment
-        if (typeof window !== 'undefined') {
-          const storedPrefs = localStorage.getItem('user-preferences');
-          if (storedPrefs) {
-            const prefs = JSON.parse(storedPrefs);
-            if (prefs.contentGeneration) {
-              switch (type) {
-                case 'reddit':
-                  style = prefs.contentGeneration.redditStyle || parameters.tone;
-                  break;
-                case '4chan':
-                  style = prefs.contentGeneration.chanStyle || parameters.tone;
-                  break;
-                case 'blog':
-                  style = prefs.contentGeneration.blogStyle || parameters.tone;
-                  break;
-                // Twitter doesn't have a style setting, but uses max length
-              }
-            }
+      console.log(`Generating ${type} content`);
+      
+      // For targeted regeneration, we need to modify the prompt accordingly
+      const _prompt = '';
+      let result = '';
+      
+      if (level === 'all') {
+        // Generate complete content for this platform
+        const genFn = generatePlatformContentKoboldcpp;
+        result = await genFn({
+          platform: type,
+          markdown: contentMarkdown,
+          model: selectedModel || undefined,
+          parameters: {
+            focus: parameters.focus,
+            emphasis: parameters.emphasis,
+            tone: parameters.tone,
+            depth: parameters.depth,
+            stylePreference: parameters.stylePreference
           }
+        });
+      } else if (level === 'section' || level === 'element') {
+        const existingContent = content[type];
+
+        if (!existingContent) {
+          const genFn = generatePlatformContentKoboldcpp;
+          result = await genFn({
+            platform: type,
+            markdown: contentMarkdown,
+            model: selectedModel || undefined,
+            parameters
+          });
+        } else {
+          const genFn = generatePlatformContentKoboldcpp;
+          result = await genFn({
+            platform: type,
+            markdown: contentMarkdown,
+            model: selectedModel || undefined,
+            parameters,
+            existingContent,
+            regenerationLevel: level,
+            targetId
+          });
         }
-      } catch (error) {
-        console.error('Error getting user preferences:', error);
       }
       
-      // Online mode with LM Studio
-      console.log(`Calling generatePlatformContent with model: ${selectedModel}, style: ${style}, depth: ${parameters.depth}`);
+      // Store content and update history
+      setContent(prev => ({ ...prev, [type]: result }));
       
-      try {
-        // Generate content with selected model, style, and parameters
-        const generatedContent = await generatePlatformContent(
-          bookText, 
-          type, 
-          selectedModel, 
-          style,
-          parameters.focus,
-          document.id, // Pass document ID for chunk selection tracking
-          parameters.emphasis,
-          parameters.depth
-        );
+      // Add to history for this content type
+      setContentHistory(prev => {
+        const typeHistory = [...(prev[type] || [])];
+        typeHistory.push({
+          timestamp: Date.now(),
+          content: result,
+          parameters: { ...parameters }
+        });
         
-        // Check if we got minimal content back, which might indicate an error
-        if (generatedContent.length < 50) {
-          console.warn('Generated content suspiciously short, might be an error response');
-          throw new Error('Generated content too short. API may have failed.');
+        // Limit history to 10 items per content type
+        if (typeHistory.length > 10) {
+          typeHistory.shift(); // Remove oldest
         }
         
-        console.log(`Content generated successfully for ${type}, length: ${generatedContent.length} characters`);
-        
-        // Update content state
-        setContent(prev => ({ ...prev, [type]: generatedContent }));
-      } catch (error) {
-        console.error(`Error calling LM Studio API:`, error);
-        
-        let errorMessage = 'Failed to generate content';
-        
-        if (error instanceof Error) {
-          errorMessage = error.message;
-        }
-        
-        // Show the error in the processing status area
-        setProcessingStatus(`Error: ${errorMessage}`);
-        setTimeout(() => setProcessingStatus(''), 5000);
-        throw error; // Rethrow to trigger the catch block below
-      }
+        return { ...prev, [type]: typeHistory };
+      });
       
-      // Set progress to 100%
+      // Update current iteration to point to the latest
+      setCurrentIteration(prev => ({
+        ...prev,
+        [type]: Math.max(0, (prev[type] || 0) + 1)
+      }));
+      
+      // Clear progress and loading state
       setGenerationProgress(prev => ({ ...prev, [type]: 100 }));
-    } catch (error) {
-      console.error(`Error generating ${type} content:`, error);
-      const errorMsg = error instanceof Error ? error.message : "Unknown error";
-      setProcessingStatus(`Error generating ${type} content: ${errorMsg}`);
-      setTimeout(() => setProcessingStatus(''), 5000);
-      
-      // Reset progress on error
-      setGenerationProgress(prev => ({ ...prev, [type]: 0 }));
-    } finally {
-      // Stop progress simulation
-      stopProgress();
+      setTimeout(() => {
+        setGenerationProgress(prev => ({ ...prev, [type]: 0 }));
+      }, 1000);
       
       setLoading(prev => ({ ...prev, [type]: false }));
+      
+      return result;
+    } catch (error) {
+      console.error(`Error generating ${type} content:`, error);
+      setLoading(prev => ({ ...prev, [type]: false }));
+      setGenerationProgress(prev => ({ ...prev, [type]: 0 }));
+      throw error;
     }
   };
   
@@ -395,69 +423,16 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
     
     switch (platform) {
       case 'reddit':
-        return (
-          <div className="reddit-content rounded-lg border border-gray-200 dark:border-gray-700 p-4 bg-gray-50 dark:bg-gray-900">
-            <div className="reddit-post mb-6 pb-4 border-b border-gray-200 dark:border-gray-700">
-              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                {content.split("---")[0]}
-              </ReactMarkdown>
-            </div>
-            {content.split("---").length > 1 && (
-              <div className="reddit-comments space-y-4">
-                <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                  {content.split("---")[1]}
-                </ReactMarkdown>
-              </div>
-            )}
-          </div>
-        );
+        return <RedditView content={content} />;
         
       case '4chan':
-        return (
-          <div className="chan-content rounded-lg border border-gray-200 dark:border-gray-700 p-4 bg-gray-50 dark:bg-gray-900">
-            <div className="chan-post mb-6 pb-3 border-b border-gray-300 dark:border-gray-700">
-              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                {content.split("---")[0]}
-              </ReactMarkdown>
-            </div>
-            {content.split("---").length > 1 && (
-              <div className="chan-replies space-y-3">
-                <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                  {content.split("---")[1]}
-                </ReactMarkdown>
-              </div>
-            )}
-          </div>
-        );
+        return <ChanView content={content} />;
         
       case 'twitter':
-        return (
-          <div className="twitter-content rounded-lg border border-gray-200 dark:border-gray-700 p-4 bg-gray-50 dark:bg-gray-900">
-            <div className="twitter-post mb-4 pb-3 border-b border-gray-200 dark:border-gray-700">
-              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                {content.split("---")[0]}
-              </ReactMarkdown>
-            </div>
-            {content.split("---").length > 1 && (
-              <div className="twitter-replies space-y-3">
-                <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                  {content.split("---")[1]}
-                </ReactMarkdown>
-              </div>
-            )}
-          </div>
-        );
+        return <TwitterView content={content} />;
         
       case 'blog':
-        return (
-          <div className="blog-content rounded-lg border border-gray-200 dark:border-gray-700 p-6 bg-gray-50 dark:bg-gray-900">
-            <article className="prose dark:prose-invert max-w-none">
-              <ReactMarkdown rehypePlugins={[rehypeSanitize]}>
-                {content}
-              </ReactMarkdown>
-            </article>
-          </div>
-        );
+        return <BlogView content={content} />;
         
       default:
         return (
@@ -556,100 +531,41 @@ export default function ContentExperience({ document }: ContentExperienceProps) 
               filename={`${document?.name || 'book'}_${activeTab}`}
               disabled={loading[activeTab] || !content[activeTab]} 
             />
-            <button
-              className="px-3 py-1 text-sm bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:opacity-50"
-              onClick={handleRegenerate}
-              disabled={loading[activeTab]}
-            >
-              {loading[activeTab] ? 'Generating...' : 'Regenerate'}
-            </button>
           </div>
         </div>
         
         {/* Parameters panel */}
         {showParameters && (
-          <div className="mb-4 p-4 border border-gray-200 dark:border-gray-800 rounded-lg bg-gray-50 dark:bg-gray-900">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-medium">Generation Parameters</h3>
-              <button
-                className="text-sm text-blue-500 hover:text-blue-600"
-                onClick={resetParameters}
-              >
-                Reset to Defaults
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Focus Area
-                </label>
-                <input
-                  type="text"
-                  name="focus"
-                  value={parameters.focus}
-                  onChange={handleParameterChange}
-                  placeholder="E.g., Chapter 3, character development"
-                  className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Specific area of the book to focus on
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Character Emphasis
-                </label>
-                <input
-                  type="text"
-                  name="emphasis"
-                  value={parameters.emphasis}
-                  onChange={handleParameterChange}
-                  placeholder="E.g., protagonist, antagonist"
-                  className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Character or theme to emphasize
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Tone
-                </label>
-                <select
-                  name="tone"
-                  value={parameters.tone}
-                  onChange={handleParameterChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                >
-                  <option value="casual">Casual</option>
-                  <option value="professional">Professional</option>
-                  <option value="academic">Academic</option>
-                  <option value="humorous">Humorous</option>
-                  <option value="critical">Critical</option>
-                </select>
-                <p className="mt-1 text-xs text-gray-500">
-                  Overall tone of the generated content
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Depth
-                </label>
-                <select
-                  name="depth"
-                  value={parameters.depth}
-                  onChange={handleParameterChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                >
-                  <option value="light">Light</option>
-                  <option value="standard">Standard</option>
-                  <option value="in-depth">In-depth</option>
-                </select>
-                <p className="mt-1 text-xs text-gray-500">
-                  Level of detail in the generated content
-                </p>
-              </div>
-            </div>
+          <div className="mb-4">
+            <ContentParameters
+              parameters={parameters}
+              onParameterChange={(name, value) => 
+                setParameters(prev => ({ ...prev, [name]: value }))
+              }
+              onReset={resetParameters}
+              onApply={handleRegenerate}
+            />
+          </div>
+        )}
+
+        {/* Regeneration controls */}
+        {content[activeTab] && (
+          <div className="mb-4">
+            <RegenerationControls
+              contentType={activeTab}
+              onRegenerate={handleTargetedRegeneration}
+              isLoading={loading[activeTab]}
+            />
+          </div>
+        )}
+        
+        {/* Progress bar */}
+        {generationProgress[activeTab] > 0 && generationProgress[activeTab] < 100 && (
+          <div className="mb-4">
+            <ProgressBar 
+              progress={generationProgress[activeTab]} 
+              status={`Generating ${activeTab} content...`} 
+            />
           </div>
         )}
         

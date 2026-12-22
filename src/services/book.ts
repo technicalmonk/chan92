@@ -10,6 +10,9 @@ In short, the period was so far like the present period, that some of its noisie
 // Store previous selections for each document to avoid repeating chunks
 const previousSelections: Record<string, number[]> = {};
 
+// Conversion status types
+export type ConversionStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cached';
+
 // Interface for document metadata
 export interface Document {
   id: string;
@@ -21,6 +24,9 @@ export interface Document {
   author?: string;
   markdownAvailable?: boolean;
   markdownPath?: string | null;
+  conversionStatus?: ConversionStatus;
+  conversionMethod?: 'markitdown-cli' | 'markitdown-python' | 'pdfjs-fallback' | 'unknown';
+  conversionError?: string;
 }
 
 /**
@@ -191,4 +197,4 @@ export function selectBookChunk(bookText: string, documentId: string, chunkSize:
   
   // Extract the chunk
   return bookText.slice(startPos, startPos + chunkSize);
-} 
+}

@@ -1,0 +1,42 @@
+---
+description: Standards for code quality and development practices
+globs: 
+alwaysApply: false
+---
+---
+description: Standards for code quality and development practices
+globs: ["**/*.ts", "**/*.js", "**/*.jsx", "**/*.tsx", "**/*.py", "**/*.java", "**/*.cs"]
+alwaysApply: false
+---
+
+# Code Quality Standards
+
+Apply these standards when generating or reviewing code:
+
+## General Coding Principles
+
+- Follow established design patterns and best practices
+- Write clean, maintainable, and self-documenting code
+- Use consistent naming conventions throughout the codebase
+- Implement proper error handling and edge case management
+- Include appropriate comments for complex logic
+- Follow the DRY (Don't Repeat Yourself) principle
+- Write testable code with clear separation of concerns
+
+## Security Considerations
+
+- Follow OWASP guidelines for secure coding practices
+- Implement proper input validation and data sanitization
+- Use secure authentication and authorization methods
+- Protect against common vulnerabilities (XSS, CSRF, SQL injection)
+- Handle sensitive data according to security best practices
+- Implement proper logging without exposing sensitive information
+
+## Performance Optimization
+
+- Optimize for performance where appropriate
+- Consider memory usage and computational efficiency
+- Follow best practices for the specific technology stack
+- Document performance considerations and trade-offs
+- Implement caching strategies where appropriate
+

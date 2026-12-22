@@ -294,73 +294,153 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { documentId } = body;
-    
+
     if (!documentId) {
       return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
     }
-    
+
     // Get the file path
     const filePath = getUploadFilePath(documentId);
     const mdFilePath = getMarkdownFilePath(documentId);
-    
+
     console.log('Processing document conversion for ID:', documentId);
     console.log('Source file path:', filePath);
     console.log('Target markdown path:', mdFilePath);
-    
+
     // Check if file exists
     if (!fs.existsSync(filePath)) {
       console.error('Document not found:', filePath);
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return NextResponse.json({
+        error: 'Document not found',
+        details: `File does not exist at path: ${filePath}`
+      }, { status: 404 });
     }
-    
+
+    // Get file extension to determine conversion method
+    const fileExtension = path.extname(documentId).toLowerCase();
+    console.log('File extension:', fileExtension);
+
     // Check if markdown already exists for this document
     if (markdownExists(documentId)) {
       console.log('Markdown already exists for this document, using cached version');
       const cachedMarkdown = readMarkdownFile(documentId);
-      return NextResponse.json({ markdown: cachedMarkdown });
+      return NextResponse.json({
+        markdown: cachedMarkdown,
+        cached: true
+      });
     }
-    
+
     // Try converting to markdown using different methods
     let markdown = '';
+    let conversionMethod = 'unknown';
+    const errors: string[] = [];
+
+    // Method 1: Try MarkItDown CLI
     try {
-      console.log('Attempting MarkItDown CLI conversion');
+      console.log('Method 1: Attempting MarkItDown CLI conversion');
       markdown = await convertToMarkdown(filePath, mdFilePath);
+      conversionMethod = 'markitdown-cli';
       console.log('MarkItDown CLI conversion successful');
     } catch (conversionError) {
-      console.error('MarkItDown CLI conversion error:', conversionError);
-      
-      // Try MarkItDown Python API
+      const errorMsg = conversionError instanceof Error ? conversionError.message : 'Unknown error';
+      console.error('MarkItDown CLI conversion failed:', errorMsg);
+      errors.push(`MarkItDown CLI: ${errorMsg}`);
+
+      // Method 2: Try MarkItDown Python API
       try {
-        console.log('Falling back to MarkItDown Python API');
+        console.log('Method 2: Falling back to MarkItDown Python API');
         markdown = await tryMarkItDownPython(filePath, mdFilePath);
+        conversionMethod = 'markitdown-python';
         console.log('MarkItDown Python API successful');
       } catch (pythonError) {
-        console.error('MarkItDown Python API error:', pythonError);
-        
-        // If MarkItDown fails, fall back to existing text extraction
-        console.log('Falling back to simple text extraction');
-        markdown = await extractTextFromPdf(filePath);
-        
-        // Save the fallback extraction result
-        saveMarkdownFile(documentId, markdown);
+        const pythonErrorMsg = pythonError instanceof Error ? pythonError.message : 'Unknown error';
+        console.error('MarkItDown Python API failed:', pythonErrorMsg);
+        errors.push(`MarkItDown Python: ${pythonErrorMsg}`);
+
+        // Method 3: Fallback to PDF.js (only for PDFs)
+        if (fileExtension === '.pdf') {
+          console.log('Method 3: Falling back to PDF.js text extraction');
+          try {
+            markdown = await extractTextFromPdf(filePath);
+            conversionMethod = 'pdfjs-fallback';
+            console.log('PDF.js fallback extraction successful');
+
+            // Save the fallback extraction result
+            saveMarkdownFile(documentId, markdown);
+          } catch (pdfError) {
+            const pdfErrorMsg = pdfError instanceof Error ? pdfError.message : 'Unknown error';
+            console.error('PDF.js fallback failed:', pdfErrorMsg);
+            errors.push(`PDF.js: ${pdfErrorMsg}`);
+          }
+        } else {
+          // EPUB/MOBI without MarkItDown available
+          console.error(`No fallback method available for ${fileExtension} files`);
+          errors.push(`No conversion method available for ${fileExtension} files without MarkItDown`);
+
+          return NextResponse.json({
+            error: 'Conversion failed',
+            details: `EPUB/MOBI files require MarkItDown to be installed. Please install it with: pip install markitdown`,
+            fileType: fileExtension,
+            attemptedMethods: errors
+          }, { status: 500 });
+        }
       }
     }
-    
+
+    // Validate markdown content
     if (!markdown || markdown.trim() === '') {
-      console.error('Failed to extract content, returning error');
-      return NextResponse.json({ 
+      console.error('Failed to extract content from document');
+      return NextResponse.json({
         error: 'Failed to extract content from document',
-        markdown: `# Error\n\nCould not extract content from the provided document.` 
+        details: 'All conversion methods produced empty content',
+        attemptedMethods: errors,
+        markdown: `# Conversion Failed\n\nCould not extract content from the provided document.\n\n## Attempted Methods:\n${errors.map(e => `- ${e}`).join('\n')}`
       }, { status: 500 });
     }
-    
-    console.log('Returning markdown content, length:', markdown.length);
-    return NextResponse.json({ markdown });
+
+    // Check if conversion produced meaningful content
+    if (markdown.includes('# Error')) {
+      console.warn('Conversion produced error content');
+      return NextResponse.json({
+        error: 'Conversion produced errors',
+        markdown,
+        conversionMethod,
+        warnings: errors
+      }, { status: 200 }); // Still return 200 since we have some content
+    }
+
+    console.log(`Conversion successful using ${conversionMethod}, content length: ${markdown.length}`);
+
+    // Update metadata with conversion status
+    try {
+      const metadataPath = path.join(UPLOAD_DIR, `${documentId}.metadata.json`);
+      if (fs.existsSync(metadataPath)) {
+        const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf-8'));
+        metadata.conversionStatus = 'completed';
+        metadata.conversionMethod = conversionMethod;
+        metadata.convertedAt = new Date().toISOString();
+        fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
+        console.log('Updated metadata with conversion status');
+      }
+    } catch (metaError) {
+      console.warn('Failed to update metadata with conversion status:', metaError);
+    }
+
+    return NextResponse.json({
+      markdown,
+      conversionMethod,
+      cached: false
+    });
   } catch (error) {
-    console.error('Error processing document:', error);
-    return NextResponse.json({ 
+    console.error('Unexpected error processing document:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorStack = error instanceof Error ? error.stack : undefined;
+
+    return NextResponse.json({
       error: 'Failed to process document',
-      markdown: `# Error\n\nAn unexpected error occurred while processing the document.` 
+      details: errorMessage,
+      stack: process.env.NODE_ENV === 'development' ? errorStack : undefined,
+      markdown: `# Error\n\nAn unexpected error occurred while processing the document.\n\nError: ${errorMessage}`
     }, { status: 500 });
   }
 } 
