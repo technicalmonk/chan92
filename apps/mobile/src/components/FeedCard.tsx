@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
 import type { FeedItem } from "@channel92/shared";
 import { formatTheme, palette, radii, spacing } from "@channel92/ui-tokens";
 
@@ -143,9 +144,22 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
       )}
 
       <View style={styles.footerRow}>
-        <Pressable onPress={() => setExpanded((v) => !v)} style={styles.actionBtn}>
-          <Text style={styles.actionText}>{expanded ? "Collapse" : "Open Thread"}</Text>
-        </Pressable>
+        <View style={styles.footerRight}>
+          <Pressable onPress={() => setExpanded((v) => !v)} style={styles.actionBtn}>
+            <Text style={styles.actionText}>{expanded ? "Collapse" : "Preview"}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/thread/[id]",
+                params: { id: item.id, data: JSON.stringify(item) },
+              })
+            }
+            style={styles.actionBtn}
+          >
+            <Text style={styles.actionText}>Full Reader</Text>
+          </Pressable>
+        </View>
         <View style={styles.footerRight}>
           <Pressable
             onPress={() => onFeedback?.(item.id, "more_like_this")}

@@ -125,5 +125,43 @@ export function createApiClient(config: ApiClientConfig) {
         method: "POST",
         body: JSON.stringify(input),
       }),
+    ingestUrlSource: (input: { url: string; title?: string; channelId?: string }) =>
+      request<{ source: Source; chunkCount: number }>("/api/v1/sources/url", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    ingestSource: (sourceId: string) =>
+      request<{ source: Source; chunkCount: number }>(
+        `/api/v1/sources/${sourceId}/ingest`,
+        { method: "POST" }
+      ),
+    listChannelSources: (channelId: string) =>
+      request<{ sources: Source[] }>(`/api/v1/channels/${channelId}/sources`),
+    attachSourceToChannel: (channelId: string, sourceId: string) =>
+      request<{ ok: boolean }>(`/api/v1/channels/${channelId}/sources`, {
+        method: "POST",
+        body: JSON.stringify({ sourceId }),
+      }),
+    detachSourceFromChannel: (channelId: string, sourceId: string) =>
+      request<void>(
+        `/api/v1/channels/${channelId}/sources?sourceId=${encodeURIComponent(sourceId)}`,
+        { method: "DELETE" }
+      ),
+
+    expandFeedItem: (feedItemId: string, nudge?: string) =>
+      request<{ item: FeedItem; addedCount: number }>(
+        `/api/v1/feed-items/${feedItemId}/expand`,
+        {
+          method: "POST",
+          body: JSON.stringify(nudge ? { nudge } : {}),
+        }
+      ),
+    remixFeedItem: (feedItemId: string, targetFormat: ContentFormat) =>
+      request<{ item: FeedItem }>(`/api/v1/feed-items/${feedItemId}/remix`, {
+        method: "POST",
+        body: JSON.stringify({ targetFormat }),
+      }),
+    getExportUrl: (feedItemId: string, format: "md" | "html" | "json" = "md") =>
+      `${base}/api/v1/feed-items/${feedItemId}/export?format=${format}`,
   };
 }

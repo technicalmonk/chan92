@@ -1,25 +1,73 @@
 "use client";
 
 import React, { useState } from "react";
-import { Bookmark, ChevronDown, ChevronUp, ThumbsDown, ThumbsUp } from "lucide-react";
-import type { FeedItem } from "@channel92/shared";
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  MessageSquarePlus,
+  Shuffle,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import {
+  ALL_CONTENT_FORMATS,
+  type ContentFormat,
+  type FeedItem,
+} from "@channel92/shared";
 import { formatTheme } from "@channel92/ui-tokens";
 
 interface FeedCardProps {
   item: FeedItem;
   onBookmark: (id: string) => void;
   onFeedback: (id: string, signal: "more_like_this" | "less_like_this") => void;
+  onExpand?: (id: string) => Promise<void>;
+  onRemix?: (id: string, targetFormat: ContentFormat) => Promise<void>;
+  exportUrl?: string;
 }
 
-export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
+export function FeedCard({
+  item,
+  onBookmark,
+  onFeedback,
+  onExpand,
+  onRemix,
+  exportUrl,
+}: FeedCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState<string | null>(null);
+  const [expanding, setExpanding] = useState(false);
+  const [remixOpen, setRemixOpen] = useState(false);
+  const [remixing, setRemixing] = useState(false);
   const theme = formatTheme[item.format];
   const { payload } = item;
 
   const triggerFeedback = (signal: "more_like_this" | "less_like_this") => {
     setFeedbackSent(signal);
     onFeedback(item.id, signal);
+  };
+
+  const handleExpandReplies = async () => {
+    if (!onExpand || expanding) return;
+    setExpanding(true);
+    setExpanded(true);
+    try {
+      await onExpand(item.id);
+    } finally {
+      setExpanding(false);
+    }
+  };
+
+  const handleRemix = async (target: ContentFormat) => {
+    if (!onRemix || remixing) return;
+    setRemixing(true);
+    setRemixOpen(false);
+    try {
+      await onRemix(item.id, target);
+    } finally {
+      setRemixing(false);
+    }
   };
 
   return (
@@ -308,21 +356,81 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2133] pt-3">
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#181E2E] px-3 py-1.5 text-xs font-semibold text-[#D8DFEE] transition hover:bg-[#222B42]"
-        >
-          {expanded ? (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" /> Collapse
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" /> Open Full Thread
-            </>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#181E2E] px-3 py-1.5 text-xs font-semibold text-[#D8DFEE] transition hover:bg-[#222B42]"
+          >
+            {expanded ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" /> Collapse
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" /> Open Full Thread
+              </>
+            )}
+          </button>
+
+          {onExpand && (
+            <button
+              type="button"
+              onClick={() => void handleExpandReplies()}
+              disabled={expanding}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#181E2E] px-2.5 py-1.5 text-xs font-medium text-[#A0AAC2] transition hover:bg-[#222B42] hover:text-white disabled:opacity-50"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              {expanding
+                ? "Generating..."
+                : item.format === "chan"
+                  ? "Bump Thread"
+                  : "+ More Replies"}
+            </button>
           )}
-        </button>
+
+          {onRemix && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setRemixOpen((v) => !v)}
+                disabled={remixing}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#181E2E] px-2.5 py-1.5 text-xs font-medium text-[#A0AAC2] transition hover:bg-[#222B42] hover:text-white disabled:opacity-50"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                {remixing ? "Remixing..." : "Remix"}
+              </button>
+              {remixOpen && (
+                <div className="absolute left-0 bottom-9 z-20 flex gap-1 rounded-xl border border-[#252D42] bg-[#0D1018] p-1.5 shadow-xl">
+                  {ALL_CONTENT_FORMATS.filter((f) => f !== item.format).map(
+                    (target) => (
+                      <button
+                        key={target}
+                        type="button"
+                        onClick={() => void handleRemix(target)}
+                        className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[#D8DFEE] hover:bg-[#181E2E]"
+                        style={{ color: formatTheme[target].accent }}
+                      >
+                        → {formatTheme[target].label}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {exportUrl && (
+            <a
+              href={exportUrl}
+              download
+              className="inline-flex items-center gap-1 rounded-lg bg-[#181E2E] px-2.5 py-1.5 text-xs font-medium text-[#A0AAC2] transition hover:bg-[#222B42] hover:text-white"
+              title="Export Markdown"
+            >
+              <Download className="h-3.5 w-3.5" /> MD
+            </a>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5">
           <button

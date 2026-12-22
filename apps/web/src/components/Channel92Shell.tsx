@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bookmark,
+  FileUp,
+  Link2,
   LogOut,
   Plus,
   Radio,
@@ -17,6 +19,7 @@ import {
   type Channel,
   type ContentFormat,
   type FeedItem,
+  type Source,
 } from "@channel92/shared";
 import { formatTheme } from "@channel92/ui-tokens";
 import { authClient } from "@/lib/auth/client";
@@ -49,6 +52,10 @@ export function Channel92Shell() {
 
   // Right rail live tuner state
   const [nudgeDraft, setNudgeDraft] = useState("");
+  const [channelSources, setChannelSources] = useState<Source[]>([]);
+  const [sourceUrlDraft, setSourceUrlDraft] = useState("");
+  const [sourceStatus, setSourceStatus] = useState<string | null>(null);
+  const [busySource, setBusySource] = useState(false);
 
   const activeChannel = useMemo(
     () => channels.find((c) => c.id === activeChannelId) ?? null,
@@ -111,7 +118,15 @@ export function Channel92Shell() {
 
   useEffect(() => {
     setNudgeDraft(activeChannel?.activeNudge ?? "");
-  }, [activeChannel?.id, activeChannel?.activeNudge]);
+    if (!activeChannel) {
+      setChannelSources([]);
+      return;
+    }
+    void api
+      .listChannelSources(activeChannel.id)
+      .then((res) => setChannelSources(res.sources))
+      .catch(() => setChannelSources([]));
+  }, [activeChannel, api]);
 
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,6 +224,83 @@ export function Channel92Shell() {
     );
     if (!res.bookmarked) {
       setSavedItems((prev) => prev.filter((it) => it.id !== id));
+    }
+  };
+
+  const handleExpandItem = async (id: string) => {
+    setError(null);
+    try {
+      const res = await api.expandFeedItem(id, nudgeDraft.trim() || undefined);
+      setItems((prev) => prev.map((it) => (it.id === id ? res.item : it)));
+      setSavedItems((prev) => prev.map((it) => (it.id === id ? res.item : it)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to expand thread.");
+    }
+  };
+
+  const handleRemixItem = async (id: string, targetFormat: ContentFormat) => {
+    setError(null);
+    try {
+      const res = await api.remixFeedItem(id, targetFormat);
+      setItems((prev) => [res.item, ...prev]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remix thread.");
+    }
+  };
+
+  const handleAddUrlSource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeChannel || !sourceUrlDraft.trim() || busySource) return;
+    setBusySource(true);
+    setSourceStatus(null);
+    try {
+      const res = await api.ingestUrlSource({
+        url: sourceUrlDraft.trim(),
+        channelId: activeChannel.id,
+      });
+      setChannelSources((prev) => [res.source, ...prev]);
+      setSourceUrlDraft("");
+      setSourceStatus(`Indexed "${res.source.title}" (${res.chunkCount} chunks).`);
+    } catch (err) {
+      setSourceStatus(err instanceof Error ? err.message : "URL ingestion failed.");
+    } finally {
+      setBusySource(false);
+    }
+  };
+
+  const handleUploadFileSource = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeChannel || busySource) return;
+    setBusySource(true);
+    setSourceStatus("Uploading to Neon Object Storage...");
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      const sourceType =
+        ext === "epub" ? "epub" : ext === "md" ? "md" : ext === "txt" ? "txt" : "pdf";
+      const presigned = await api.presignSource({
+        filename: file.name,
+        contentType: file.type || "application/octet-stream",
+        sourceType,
+        title: file.name.replace(/\.[^.]+$/, ""),
+        channelId: activeChannel.id,
+      });
+      const putRes = await fetch(presigned.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Upload failed (${putRes.status})`);
+      }
+      setSourceStatus("Extracting & chunking source...");
+      const ingested = await api.ingestSource(presigned.source.id);
+      setChannelSources((prev) => [ingested.source, ...prev]);
+      setSourceStatus(`Attached "${ingested.source.title}" (${ingested.chunkCount} chunks).`);
+    } catch (err) {
+      setSourceStatus(err instanceof Error ? err.message : "File ingestion failed.");
+    } finally {
+      setBusySource(false);
+      e.target.value = "";
     }
   };
 
@@ -502,6 +594,9 @@ export function Channel92Shell() {
                 item={item}
                 onBookmark={(id) => void handleBookmark(id)}
                 onFeedback={(id, signal) => void api.sendFeedback(id, signal)}
+                onExpand={handleExpandItem}
+                onRemix={handleRemixItem}
+                exportUrl={api.getExportUrl(item.id, "md")}
               />
             ))
           )}
@@ -605,6 +700,66 @@ export function Channel92Shell() {
               >
                 Save Channel Nudge
               </button>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-[#1B2133] bg-[#111520] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-white">
+                  Attached Sources
+                </span>
+                <span className="font-mono text-[10px] text-[#6E7891]">
+                  {channelSources.length}
+                </span>
+              </div>
+
+              <form onSubmit={handleAddUrlSource} className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={sourceUrlDraft}
+                  onChange={(e) => setSourceUrlDraft(e.target.value)}
+                  placeholder="Paste article URL..."
+                  className="min-w-0 flex-1 rounded-lg border border-[#252D42] bg-[#090B10] px-2.5 py-1.5 text-xs text-white outline-none focus:border-white"
+                />
+                <button
+                  type="submit"
+                  disabled={busySource}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#181E2E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#222B42] disabled:opacity-50"
+                >
+                  <Link2 className="h-3.5 w-3.5" /> Add
+                </button>
+              </form>
+
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#252D42] py-2 text-xs font-medium text-[#A0AAC2] hover:border-white hover:text-white">
+                <FileUp className="h-3.5 w-3.5" />
+                {busySource ? "Processing..." : "Upload PDF / EPUB / MD / TXT"}
+                <input
+                  type="file"
+                  accept=".pdf,.epub,.txt,.md,text/plain,text/markdown,application/pdf"
+                  onChange={(e) => void handleUploadFileSource(e)}
+                  disabled={busySource}
+                  className="hidden"
+                />
+              </label>
+
+              {sourceStatus && (
+                <p className="text-[11px] text-[#A0AAC2]">{sourceStatus}</p>
+              )}
+
+              {channelSources.length > 0 && (
+                <ul className="space-y-1.5">
+                  {channelSources.map((src) => (
+                    <li
+                      key={src.id}
+                      className="flex items-center justify-between rounded-lg bg-[#090B10] px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="truncate text-[#D8DFEE]">{src.title}</span>
+                      <span className="ml-2 shrink-0 font-mono text-[10px] text-[#6E7891]">
+                        {src.chunkCount}c
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         ) : (
