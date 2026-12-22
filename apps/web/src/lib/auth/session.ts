@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { auth } from "./server";
+import { getAuth } from "./server";
 
 export interface AuthenticatedUser {
   id: string;
@@ -47,7 +47,7 @@ export async function getAuthenticatedUser(
     return null;
   }
 
-  const { data: session } = await auth.getSession();
+  const { data: session } = await getAuth().getSession();
   if (!session?.user?.id) {
     return null;
   }

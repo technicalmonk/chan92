@@ -1,6 +1,21 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": [
+    "DATABASE_URL",
+    "DATABASE_URL_UNPOOLED",
+    "NEON_AUTH_BASE_URL",
+    "NEON_AUTH_JWKS_URL",
+    "NEON_AUTH_COOKIE_SECRET",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_ENDPOINT_URL_S3",
+    "AWS_REGION",
+    "AI_GATEWAY_API_KEY",
+    "AI_GATEWAY_PLANNER_MODEL",
+    "AI_GATEWAY_WRITER_MODELS",
+    "VERCEL_OIDC_TOKEN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
