@@ -7,10 +7,7 @@ import {
   Link2,
   LogOut,
   Plus,
-  Radio,
   RefreshCw,
-  Sliders,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { createApiClient } from "@channel92/api-client";
@@ -25,6 +22,7 @@ import { formatTheme } from "@channel92/ui-tokens";
 import { authClient } from "@/lib/auth/client";
 import { AuthGate } from "./AuthGate";
 import { FeedCard } from "./FeedCard";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Channel92Shell() {
   const api = useMemo(() => createApiClient({ baseUrl: "" }), []);
@@ -43,15 +41,16 @@ export function Channel92Shell() {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Create channel drawer state
+  // Create channel inline composer
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newInterests, setNewInterests] = useState("");
   const [newFormats, setNewFormats] = useState<ContentFormat[]>(ALL_CONTENT_FORMATS);
   const [creatingChannel, setCreatingChannel] = useState(false);
 
-  // Right rail live tuner state
+  // Right inspector state
   const [nudgeDraft, setNudgeDraft] = useState("");
+  const [nudgeSaved, setNudgeSaved] = useState(false);
   const [channelSources, setChannelSources] = useState<Source[]>([]);
   const [sourceUrlDraft, setSourceUrlDraft] = useState("");
   const [sourceStatus, setSourceStatus] = useState<string | null>(null);
@@ -70,7 +69,7 @@ export function Channel92Shell() {
         setUserEmail(null);
         return;
       }
-      setUserEmail(data.user.email ?? data.user.name ?? "Viewer");
+      setUserEmail(data.user.email ?? data.user.name ?? "Reader");
       const res = await api.listChannels();
       setChannels(res.channels);
       if (res.channels[0]) {
@@ -97,7 +96,7 @@ export function Channel92Shell() {
       });
       setItems(res.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load feed.");
+      setError(err instanceof Error ? err.message : "Could not load channel feed.");
     } finally {
       setLoadingFeed(false);
     }
@@ -118,6 +117,7 @@ export function Channel92Shell() {
 
   useEffect(() => {
     setNudgeDraft(activeChannel?.activeNudge ?? "");
+    setNudgeSaved(false);
     if (!activeChannel) {
       setChannelSources([]);
       return;
@@ -172,7 +172,7 @@ export function Channel92Shell() {
       setError(
         err instanceof Error
           ? err.message
-          : "Generation failed. Check AI_GATEWAY_API_KEY / Vercel OIDC."
+          : "Generation failed. Verify AI Gateway credentials and try again."
       );
     } finally {
       setGenerating(false);
@@ -204,6 +204,7 @@ export function Channel92Shell() {
     setChannels((prev) =>
       prev.map((c) => (c.id === res.channel.id ? res.channel : c))
     );
+    setNudgeSaved(true);
   };
 
   const handleDeleteChannel = async (channelId: string) => {
@@ -234,7 +235,7 @@ export function Channel92Shell() {
       setItems((prev) => prev.map((it) => (it.id === id ? res.item : it)));
       setSavedItems((prev) => prev.map((it) => (it.id === id ? res.item : it)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to expand thread.");
+      setError(err instanceof Error ? err.message : "Could not expand thread.");
     }
   };
 
@@ -244,7 +245,7 @@ export function Channel92Shell() {
       const res = await api.remixFeedItem(id, targetFormat);
       setItems((prev) => [res.item, ...prev]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remix thread.");
+      setError(err instanceof Error ? err.message : "Could not remix thread.");
     }
   };
 
@@ -272,7 +273,7 @@ export function Channel92Shell() {
     const file = e.target.files?.[0];
     if (!file || !activeChannel || busySource) return;
     setBusySource(true);
-    setSourceStatus("Uploading to Neon Object Storage...");
+    setSourceStatus("Uploading to storage...");
     try {
       const ext = file.name.split(".").pop()?.toLowerCase();
       const sourceType =
@@ -292,7 +293,7 @@ export function Channel92Shell() {
       if (!putRes.ok) {
         throw new Error(`Upload failed (${putRes.status})`);
       }
-      setSourceStatus("Extracting & chunking source...");
+      setSourceStatus("Extracting & indexing passages...");
       const ingested = await api.ingestSource(presigned.source.id);
       setChannelSources((prev) => [ingested.source, ...prev]);
       setSourceStatus(`Attached "${ingested.source.title}" (${ingested.chunkCount} chunks).`);
@@ -313,8 +314,8 @@ export function Channel92Shell() {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#090B10] text-sm text-[#A0AAC2]">
-        Tuning Channel92 signal...
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-sm text-[var(--ink-muted)]">
+        Loading Channel92...
       </div>
     );
   }
@@ -326,42 +327,46 @@ export function Channel92Shell() {
   const displayedItems = viewMode === "saved" ? savedItems : items;
 
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-[#090B10] lg:grid-cols-[270px_minmax(0,1fr)_310px]">
-      {/* Left Channel Dial Rail */}
-      <aside className="flex flex-col border-b border-[#1B2133] bg-[#0D1018] p-4 lg:border-r lg:border-b-0">
-        <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#090B10]">
-              <Radio className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="font-bold tracking-tight text-white">Channel92</span>
-              <p className="font-mono text-[10px] text-[#6E7891]">BROADCAST v2</p>
-            </div>
+    <div className="grid min-h-screen grid-cols-1 bg-[var(--bg)] text-[var(--ink)] lg:grid-cols-[248px_minmax(0,1fr)_292px]">
+      {/* Left Rail: Channel Dial */}
+      <aside className="flex flex-col border-b border-[var(--rule)] bg-[var(--surface)] lg:sticky lg:top-0 lg:h-screen lg:border-r lg:border-b-0">
+        <div className="flex items-center justify-between border-b border-[var(--rule)] px-5 py-4">
+          <div className="flex items-baseline gap-2">
+            <span
+              className="inline-block h-2 w-2 rounded-full bg-[var(--accent)]"
+              aria-hidden="true"
+            />
+            <span className="font-serif-display text-xl font-medium tracking-[-0.02em]">
+              Channel92
+            </span>
           </div>
+          <ThemeToggle />
+        </div>
+
+        <div className="flex items-center justify-between px-5 pt-5 pb-2">
+          <span className="text-xs font-semibold text-[var(--ink-muted)]">
+            Channels
+          </span>
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-[#090B10] hover:bg-slate-200"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--surface-subtle)]"
           >
-            <Plus className="h-3.5 w-3.5" /> New
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            New
           </button>
         </div>
 
-        <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#6E7891]">
-          Your Channels
-        </div>
-
-        <nav className="flex-1 space-y-1.5 overflow-y-auto">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4" aria-label="Channels">
           {channels.map((ch) => {
             const active = viewMode === "feed" && ch.id === activeChannelId;
             return (
               <div
                 key={ch.id}
-                className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm transition ${
+                className={`group flex items-center justify-between rounded-md px-2.5 py-2 text-sm transition ${
                   active
-                    ? "bg-[#181E2E] text-white"
-                    : "text-[#A0AAC2] hover:bg-[#131824] hover:text-white"
+                    ? "bg-[var(--surface-subtle)] font-medium text-[var(--ink)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]/60 hover:text-[var(--ink)]"
                 }`}
               >
                 <button
@@ -372,220 +377,261 @@ export function Channel92Shell() {
                   }}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
-                  <span className="font-mono text-[11px] font-bold text-[#6E7891]">
+                  <span
+                    className={`font-mono-data text-[11px] ${
+                      active ? "font-semibold text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                    }`}
+                  >
                     {String(ch.channelNumber).padStart(2, "0")}
                   </span>
-                  <span className="truncate font-medium">{ch.name}</span>
+                  <span className="truncate">{ch.name}</span>
                 </button>
                 <button
                   type="button"
                   aria-label={`Delete ${ch.name}`}
                   onClick={() => void handleDeleteChannel(ch.id)}
-                  className="opacity-0 transition group-hover:opacity-100 text-[#6E7891] hover:text-rose-400"
+                  className="opacity-0 transition group-hover:opacity-100 text-[var(--ink-muted)] hover:text-[var(--danger)]"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               </div>
             );
           })}
 
           {channels.length === 0 && (
-            <p className="rounded-xl border border-dashed border-[#252D42] p-3 text-xs text-[#6E7891]">
-              No channels yet. Click <strong>New</strong> to spin up your first interest dial.
+            <p className="px-2.5 py-3 text-xs leading-relaxed text-[var(--ink-muted)]">
+              No channels yet. Select <strong>New</strong> to build your first topic dial.
             </p>
           )}
         </nav>
 
-        <div className="mt-4 space-y-2 border-t border-[#1B2133] pt-4">
+        <div className="border-t border-[var(--rule)] px-3 py-3 space-y-1">
           <button
             type="button"
             onClick={() => setViewMode("saved")}
-            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition ${
               viewMode === "saved"
-                ? "bg-[#181E2E] text-white"
-                : "text-[#A0AAC2] hover:bg-[#131824] hover:text-white"
+                ? "bg-[var(--surface-subtle)] text-[var(--ink)]"
+                : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]/60 hover:text-[var(--ink)]"
             }`}
           >
-            <Bookmark className="h-3.5 w-3.5" /> Saved Archive
+            <Bookmark className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Saved archive
           </button>
-          <div className="flex items-center justify-between px-3 pt-1 text-xs text-[#6E7891]">
+          <div className="flex items-center justify-between px-2.5 pt-1 text-xs text-[var(--ink-muted)]">
             <span className="truncate">{userEmail}</span>
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="hover:text-white"
+              className="rounded p-1 transition hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+              aria-label="Sign out"
               title="Sign out"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Center Broadcast Stream */}
-      <main className="mx-auto flex w-full max-w-3xl flex-col px-5 py-6">
+      {/* Center Column: Editorial Feed Stream */}
+      <main className="mx-auto w-full max-w-[740px] px-6 py-8 sm:px-10">
         {showCreate && (
           <form
             onSubmit={handleCreateChannel}
-            className="mb-6 space-y-4 rounded-2xl border border-[#2D3752] bg-[#111520] p-5"
+            className="mb-8 space-y-4 border-b border-[var(--rule-strong)] pb-7"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white">
-                Create a New Channel
+              <h2 className="font-serif-display text-xl font-medium text-[var(--ink)]">
+                New channel
               </h2>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="text-xs text-[#6E7891] hover:text-white"
+                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 Cancel
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Channel name (e.g. Roman Urban Logistics)"
-                className="rounded-lg border border-[#252D42] bg-[#090B10] px-3 py-2 text-sm text-white outline-none focus:border-white"
-              />
-              <input
-                type="text"
-                required
-                value={newInterests}
-                onChange={(e) => setNewInterests(e.target.value)}
-                placeholder="Interests, comma-separated"
-                className="rounded-lg border border-[#252D42] bg-[#090B10] px-3 py-2 text-sm text-white outline-none focus:border-white"
-              />
+              <div>
+                <label
+                  htmlFor="c92-new-name"
+                  className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                >
+                  Channel name
+                </label>
+                <input
+                  id="c92-new-name"
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Roman Urban Logistics"
+                  className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="c92-new-interests"
+                  className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                >
+                  Topics (comma-separated)
+                </label>
+                <input
+                  id="c92-new-interests"
+                  type="text"
+                  required
+                  value={newInterests}
+                  onChange={(e) => setNewInterests(e.target.value)}
+                  placeholder="amphorae, Ostia, grain supply, Juvenal"
+                  className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
+                />
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {ALL_CONTENT_FORMATS.map((fmt) => {
-                const active = newFormats.includes(fmt);
-                const t = formatTheme[fmt];
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    onClick={() =>
-                      setNewFormats((prev) =>
-                        prev.includes(fmt)
-                          ? prev.length > 1
-                            ? prev.filter((f) => f !== fmt)
-                            : prev
-                          : [...prev, fmt]
-                      )
-                    }
-                    className="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                    style={
-                      active
-                        ? {
-                            borderColor: t.accent,
-                            backgroundColor: t.bgTint,
-                            color: t.accent,
-                          }
-                        : {
-                            borderColor: "#252D42",
-                            color: "#6E7891",
-                          }
-                    }
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                {ALL_CONTENT_FORMATS.map((fmt) => {
+                  const active = newFormats.includes(fmt);
+                  return (
+                    <label
+                      key={fmt}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-secondary)]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() =>
+                          setNewFormats((prev) =>
+                            prev.includes(fmt)
+                              ? prev.length > 1
+                                ? prev.filter((f) => f !== fmt)
+                                : prev
+                              : [...prev, fmt]
+                          )
+                        }
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>{formatTheme[fmt].label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingChannel}
+                className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              >
+                {creatingChannel ? "Creating & seeding..." : "Create channel"}
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={creatingChannel}
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-bold text-[#090B10] hover:bg-slate-200 disabled:opacity-60"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {creatingChannel ? "Launching & Seeding..." : "Launch Channel"}
-            </button>
           </form>
         )}
 
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              {viewMode === "saved"
-                ? "Saved Archive"
-                : activeChannel
-                  ? `CH ${String(activeChannel.channelNumber).padStart(2, "0")} · ${activeChannel.name}`
-                  : "Welcome to Channel92"}
-            </h1>
+        <header className="border-b border-[var(--rule)] pb-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="font-serif-display text-3xl font-medium leading-tight tracking-[-0.02em] text-[var(--ink)]">
+                {viewMode === "saved" ? (
+                  "Saved archive"
+                ) : activeChannel ? (
+                  <>
+                    <span className="mr-2 font-mono-data text-base font-normal text-[var(--ink-muted)]">
+                      {String(activeChannel.channelNumber).padStart(2, "0")}
+                    </span>
+                    {activeChannel.name}
+                  </>
+                ) : (
+                  "Your channels"
+                )}
+              </h1>
+              {viewMode === "feed" && activeChannel && (
+                <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+                  {activeChannel.interests.join(" · ")}
+                </p>
+              )}
+            </div>
+
             {viewMode === "feed" && activeChannel && (
-              <p className="mt-1 text-xs text-[#A0AAC2]">
-                {activeChannel.interests.join(" · ")}
-              </p>
+              <button
+                type="button"
+                onClick={() => void handleGenerateWave()}
+                disabled={generating}
+                className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`}
+                  strokeWidth={2}
+                />
+                {generating ? "Writing wave..." : "Generate wave"}
+              </button>
             )}
           </div>
 
           {viewMode === "feed" && activeChannel && (
-            <button
-              type="button"
-              onClick={() => void handleGenerateWave()}
-              disabled={generating}
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#090B10] transition hover:bg-slate-200 disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`}
-              />
-              {generating ? "Generating Wave..." : "Generate Fresh Wave"}
-            </button>
+            <div className="mt-5 -mb-5 flex flex-wrap gap-1" role="tablist" aria-label="Filter by format">
+              {(["all", ...ALL_CONTENT_FORMATS] as const).map((fmt) => {
+                const active = formatFilter === fmt;
+                return (
+                  <button
+                    key={fmt}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFormatFilter(fmt)}
+                    className={`border-b-2 px-3 py-2 text-xs font-semibold transition ${
+                      active
+                        ? "border-[var(--ink)] text-[var(--ink)]"
+                        : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {fmt === "all" ? "All" : formatTheme[fmt].label}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </header>
 
-        {viewMode === "feed" && activeChannel && (
-          <div className="mb-5 flex flex-wrap gap-2">
-            {(["all", ...ALL_CONTENT_FORMATS] as const).map((fmt) => {
-              const active = formatFilter === fmt;
-              return (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => setFormatFilter(fmt)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                    active
-                      ? "border-white bg-[#181E2E] text-white"
-                      : "border-[#1B2133] bg-[#111520] text-[#8A95B2] hover:text-white"
-                  }`}
-                >
-                  {fmt === "all" ? "All Formats" : formatTheme[fmt].label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <div
+            role="alert"
+            className="mt-5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-xs text-[var(--danger)]"
+          >
             {error}
           </div>
         )}
 
-        <div className="space-y-4">
+        <div className="pt-2">
           {loadingFeed && displayedItems.length === 0 ? (
-            <div className="rounded-2xl border border-[#1B2133] bg-[#111520] p-10 text-center text-sm text-[#A0AAC2]">
-              Loading channel broadcast...
+            <div className="py-16 text-center text-sm text-[var(--ink-muted)]">
+              Loading channel...
             </div>
           ) : displayedItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#252D42] bg-[#111520] p-10 text-center">
-              <p className="text-base font-semibold text-white">
+            <div className="py-16 text-center">
+              <p className="font-serif-display text-xl font-medium text-[var(--ink)]">
                 {viewMode === "saved"
                   ? "No saved threads yet"
                   : activeChannel
-                    ? "Ready to broadcast"
+                    ? "Nothing on this channel yet"
                     : "Create your first channel"}
               </p>
-              <p className="mt-1 text-xs text-[#A0AAC2]">
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--ink-secondary)]">
                 {viewMode === "saved"
-                  ? "Bookmark standout posts from any channel to build your personal archive."
+                  ? "Save standout threads from any channel to keep them here."
                   : activeChannel
-                    ? "Click Generate Fresh Wave to spawn diverse Reddit, 4chan, X, and Blog threads."
-                    : "Pick a few topics or books you obsess over and let Channel92 turn them into endless feeds."}
+                    ? "Select Generate wave to spin up fresh Reddit, 4chan, X, and essay threads."
+                    : "Pick a few topics or attach a book to turn your interests into a continuous feed."}
               </p>
+              {!activeChannel && viewMode === "feed" && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(true)}
+                  className="mt-5 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+                >
+                  Create a channel
+                </button>
+              )}
             </div>
           ) : (
             displayedItems.map((item) => (
@@ -603,23 +649,26 @@ export function Channel92Shell() {
         </div>
       </main>
 
-      {/* Right Channel Tuner Inspector */}
-      <aside className="hidden border-l border-[#1B2133] bg-[#0D1018] p-5 lg:block">
-        <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6E7891]">
-          <Sliders className="h-3.5 w-3.5" /> Live Channel Tuner
-        </div>
-
+      {/* Right Rail: Quiet Flat Tuner & Sources Inspector */}
+      <aside className="hidden border-l border-[var(--rule)] bg-[var(--surface)] lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto">
         {activeChannel ? (
-          <div className="space-y-5">
-            <div className="space-y-3 rounded-2xl border border-[#1B2133] bg-[#111520] p-4">
-              <div>
-                <div className="mb-1 flex justify-between text-xs">
-                  <span className="text-[#A0AAC2]">Debate Friction</span>
-                  <span className="font-mono text-white">
+          <div className="divide-y divide-[var(--rule)]">
+            <section className="space-y-4 p-5">
+              <h2 className="text-xs font-semibold text-[var(--ink)]">
+                Channel tuning
+              </h2>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="tuner-friction" className="text-[var(--ink-secondary)]">
+                    Debate friction
+                  </label>
+                  <span className="font-mono-data text-[var(--ink)]">
                     {activeChannel.vibeConfig.friction}
                   </span>
                 </div>
                 <input
+                  id="tuner-friction"
                   type="range"
                   min={0}
                   max={100}
@@ -627,22 +676,25 @@ export function Channel92Shell() {
                   onChange={(e) =>
                     void handleTuneVibe("friction", Number(e.target.value))
                   }
-                  className="w-full accent-white"
+                  className="c92-slider"
                 />
-                <div className="flex justify-between text-[10px] text-[#6E7891]">
-                  <span>Cozy</span>
-                  <span>Spicy Contrarian</span>
+                <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
+                  <span>Consensus</span>
+                  <span>Contrarian</span>
                 </div>
               </div>
 
-              <div>
-                <div className="mb-1 flex justify-between text-xs">
-                  <span className="text-[#A0AAC2]">Tone</span>
-                  <span className="font-mono text-white">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="tuner-tone" className="text-[var(--ink-secondary)]">
+                    Tone
+                  </label>
+                  <span className="font-mono-data text-[var(--ink)]">
                     {activeChannel.vibeConfig.tone}
                   </span>
                 </div>
                 <input
+                  id="tuner-tone"
                   type="range"
                   min={0}
                   max={100}
@@ -650,22 +702,25 @@ export function Channel92Shell() {
                   onChange={(e) =>
                     void handleTuneVibe("tone", Number(e.target.value))
                   }
-                  className="w-full accent-white"
+                  className="c92-slider"
                 />
-                <div className="flex justify-between text-[10px] text-[#6E7891]">
+                <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
                   <span>Analytical</span>
-                  <span>Playful / Shitpost</span>
+                  <span>Irreverent</span>
                 </div>
               </div>
 
-              <div>
-                <div className="mb-1 flex justify-between text-xs">
-                  <span className="text-[#A0AAC2]">Depth</span>
-                  <span className="font-mono text-white">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="tuner-depth" className="text-[var(--ink-secondary)]">
+                    Depth
+                  </label>
+                  <span className="font-mono-data text-[var(--ink)]">
                     {activeChannel.vibeConfig.depth}
                   </span>
                 </div>
                 <input
+                  id="tuner-depth"
                   type="range"
                   min={0}
                   max={100}
@@ -673,41 +728,48 @@ export function Channel92Shell() {
                   onChange={(e) =>
                     void handleTuneVibe("depth", Number(e.target.value))
                   }
-                  className="w-full accent-white"
+                  className="c92-slider"
                 />
-                <div className="flex justify-between text-[10px] text-[#6E7891]">
-                  <span>Quick Bites</span>
-                  <span>Deep Dives</span>
+                <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
+                  <span>Quick bites</span>
+                  <span>Deep dives</span>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div className="space-y-2 rounded-2xl border border-[#1B2133] bg-[#111520] p-4">
-              <label className="block text-xs font-semibold text-white">
-                Steer Next Wave (Optional Nudge)
+            <section className="space-y-2.5 p-5">
+              <label
+                htmlFor="c92-nudge"
+                className="block text-xs font-semibold text-[var(--ink)]"
+              >
+                Steer next wave
               </label>
               <textarea
+                id="c92-nudge"
                 rows={3}
                 value={nudgeDraft}
-                onChange={(e) => setNudgeDraft(e.target.value)}
-                placeholder="e.g. Focus on acoustic design, or argue over Chapter 3's ending"
-                className="w-full rounded-lg border border-[#252D42] bg-[#090B10] p-2.5 text-xs text-white outline-none focus:border-white"
+                onChange={(e) => {
+                  setNudgeDraft(e.target.value);
+                  setNudgeSaved(false);
+                }}
+                placeholder="Focus on Chapter 3, or debate the economics..."
+                className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--bg)] p-2.5 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleSaveNudge()}
-                className="w-full rounded-lg bg-[#181E2E] py-2 text-xs font-semibold text-white hover:bg-[#222B42]"
+                className="w-full rounded-md border border-[var(--rule-strong)] bg-transparent py-1.5 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
               >
-                Save Channel Nudge
+                {nudgeSaved ? "Nudge saved" : "Save nudge"}
               </button>
-            </div>
+            </section>
 
-            <div className="space-y-3 rounded-2xl border border-[#1B2133] bg-[#111520] p-4">
+            <section className="space-y-3 p-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-white">
-                  Attached Sources
-                </span>
-                <span className="font-mono text-[10px] text-[#6E7891]">
+                <h2 className="text-xs font-semibold text-[var(--ink)]">
+                  Sources
+                </h2>
+                <span className="font-mono-data text-[11px] text-[var(--ink-muted)]">
                   {channelSources.length}
                 </span>
               </div>
@@ -718,20 +780,22 @@ export function Channel92Shell() {
                   value={sourceUrlDraft}
                   onChange={(e) => setSourceUrlDraft(e.target.value)}
                   placeholder="Paste article URL..."
-                  className="min-w-0 flex-1 rounded-lg border border-[#252D42] bg-[#090B10] px-2.5 py-1.5 text-xs text-white outline-none focus:border-white"
+                  aria-label="Article URL"
+                  className="min-w-0 flex-1 rounded-md border border-[var(--rule-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={busySource}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#181E2E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#222B42] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--rule-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--surface-subtle)] disabled:opacity-50"
                 >
-                  <Link2 className="h-3.5 w-3.5" /> Add
+                  <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Add
                 </button>
               </form>
 
-              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#252D42] py-2 text-xs font-medium text-[#A0AAC2] hover:border-white hover:text-white">
-                <FileUp className="h-3.5 w-3.5" />
-                {busySource ? "Processing..." : "Upload PDF / EPUB / MD / TXT"}
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-[var(--rule-strong)] py-2 text-xs font-medium text-[var(--ink-secondary)] transition hover:border-[var(--ink)] hover:text-[var(--ink)]">
+                <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {busySource ? "Processing..." : "Upload PDF, EPUB, MD, or TXT"}
                 <input
                   type="file"
                   accept=".pdf,.epub,.txt,.md,text/plain,text/markdown,application/pdf"
@@ -742,30 +806,32 @@ export function Channel92Shell() {
               </label>
 
               {sourceStatus && (
-                <p className="text-[11px] text-[#A0AAC2]">{sourceStatus}</p>
+                <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  {sourceStatus}
+                </p>
               )}
 
               {channelSources.length > 0 && (
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
                   {channelSources.map((src) => (
                     <li
                       key={src.id}
-                      className="flex items-center justify-between rounded-lg bg-[#090B10] px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between py-2 text-xs"
                     >
-                      <span className="truncate text-[#D8DFEE]">{src.title}</span>
-                      <span className="ml-2 shrink-0 font-mono text-[10px] text-[#6E7891]">
+                      <span className="truncate text-[var(--ink)]">{src.title}</span>
+                      <span className="ml-2 shrink-0 font-mono-data text-[11px] text-[var(--ink-muted)]">
                         {src.chunkCount}c
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
-            </div>
+            </section>
           </div>
         ) : (
-          <p className="text-xs text-[#6E7891]">
-            Select or create a channel to tune debate friction, tone, depth, and live nudges.
-          </p>
+          <div className="p-5 text-xs leading-relaxed text-[var(--ink-muted)]">
+            Select or create a channel to adjust debate friction, tone, depth, or attach reading sources.
+          </div>
         )}
       </aside>
     </div>

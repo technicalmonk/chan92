@@ -16,51 +16,56 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
   const { payload } = item;
 
   return (
-    <View style={[styles.card, { borderLeftColor: theme.accent }]}>
-      <View style={styles.headerRow}>
-        <View style={[styles.badge, { backgroundColor: theme.bgTint, borderColor: theme.borderTint }]}>
-          <Text style={[styles.badgeText, { color: theme.accent }]}>
-            {theme.label.toUpperCase()}
-          </Text>
-        </View>
-        <Text style={styles.metaText} numberOfLines={1}>
-          {item.archetype} · {item.modelUsed.split("/")[1] ?? item.modelUsed}
-        </Text>
-      </View>
-
+    <View style={styles.item}>
       {payload.format === "reddit" && (
         <View style={styles.bodyBlock}>
           <Text style={styles.subMeta}>
-            {payload.subreddit} · u/{payload.author} · {payload.postedAgo} · ▲ {payload.upvotes}
+            <Text style={{ color: theme.accentDark, fontWeight: "700" }}>
+              {payload.subreddit}
+            </Text>
+            {" · u/"}
+            {payload.author}
+            {" · "}
+            {payload.postedAgo}
+            {" · "}
+            {payload.upvotes} pts
           </Text>
           <Text style={styles.title}>{payload.title}</Text>
           <Text style={styles.body} numberOfLines={expanded ? undefined : 4}>
             {payload.body}
           </Text>
-          {payload.comments.slice(0, expanded ? payload.comments.length : 2).map((c) => (
-            <View key={c.id} style={styles.commentBox}>
-              <Text style={styles.commentAuthor}>
-                u/{c.author} · ▲ {c.upvotes}
-              </Text>
-              <Text style={styles.commentText}>{c.body}</Text>
-              {expanded &&
-                c.replies.map((r) => (
-                  <View key={r.id} style={styles.nestedReply}>
-                    <Text style={styles.commentAuthor}>
-                      u/{r.author} · ▲ {r.upvotes}
-                    </Text>
-                    <Text style={styles.commentText}>{r.body}</Text>
-                  </View>
-                ))}
-            </View>
-          ))}
+          <View style={styles.threadTree}>
+            {payload.comments.slice(0, expanded ? payload.comments.length : 2).map((c) => (
+              <View key={c.id} style={styles.commentNode}>
+                <Text style={styles.commentAuthor}>
+                  u/{c.author} · {c.stance} · {c.upvotes} pts
+                </Text>
+                <Text style={styles.commentText}>{c.body}</Text>
+                {expanded &&
+                  c.replies.map((r) => (
+                    <View key={r.id} style={styles.nestedReply}>
+                      <Text style={styles.commentAuthor}>
+                        u/{r.author} · {r.stance}
+                      </Text>
+                      <Text style={styles.commentText}>{r.body}</Text>
+                    </View>
+                  ))}
+              </View>
+            ))}
+          </View>
         </View>
       )}
 
       {payload.format === "chan" && (
-        <View style={styles.bodyBlock}>
+        <View style={[styles.bodyBlock, styles.chanBlock]}>
           <Text style={styles.subMeta}>
-            {payload.board} · No.{payload.op.postNo} · {payload.op.timestamp}
+            <Text style={{ color: theme.accentDark, fontWeight: "700" }}>
+              {payload.board}
+            </Text>
+            {" · "}
+            {payload.op.author}
+            {" · No."}
+            {payload.op.postNo}
           </Text>
           <Text style={styles.title}>{payload.subject}</Text>
           {payload.op.greentext.map((line, idx) => (
@@ -70,9 +75,9 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
           ))}
           <Text style={styles.body}>{payload.op.body}</Text>
           {payload.replies.slice(0, expanded ? payload.replies.length : 3).map((r) => (
-            <View key={r.postNo} style={styles.commentBox}>
+            <View key={r.postNo} style={styles.chanReply}>
               <Text style={styles.commentAuthor}>
-                {r.author} No.{r.postNo}
+                {r.author} No.{r.postNo} · {r.stance}
               </Text>
               {r.quotes.length > 0 && (
                 <Text style={styles.quoteLink}>
@@ -92,7 +97,9 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
 
       {payload.format === "tweet" && (
         <View style={styles.bodyBlock}>
-          <Text style={styles.subMeta}>#{payload.topicTag}</Text>
+          <Text style={[styles.subMeta, { color: theme.accentDark }]}>
+            #{payload.topicTag}
+          </Text>
           {payload.mainThread.map((t) => (
             <View key={t.id} style={styles.tweetItem}>
               <Text style={styles.commentAuthor}>
@@ -100,28 +107,36 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
               </Text>
               <Text style={styles.body}>{t.body}</Text>
               <Text style={styles.subMeta}>
-                ♥ {t.likes} · ↻ {t.reposts} · 💬 {t.repliesCount}
+                {t.repliesCount} replies · {t.reposts} reposts · {t.likes} likes
               </Text>
             </View>
           ))}
-          {payload.replies.slice(0, expanded ? payload.replies.length : 2).map((r) => (
-            <View key={r.id} style={styles.commentBox}>
-              <Text style={styles.commentAuthor}>
-                {r.isQuoteTweet ? "QT · " : ""}
-                {r.displayName} @{r.handle}
-              </Text>
-              <Text style={styles.commentText}>{r.body}</Text>
-            </View>
-          ))}
+          <View style={styles.threadTree}>
+            {payload.replies.slice(0, expanded ? payload.replies.length : 2).map((r) => (
+              <View key={r.id} style={styles.commentNode}>
+                <Text style={styles.commentAuthor}>
+                  {r.isQuoteTweet ? "QT · " : ""}
+                  {r.displayName} @{r.handle} · {r.stance}
+                </Text>
+                <Text style={styles.commentText}>{r.body}</Text>
+              </View>
+            ))}
+          </View>
         </View>
       )}
 
       {payload.format === "blog" && (
         <View style={styles.bodyBlock}>
           <Text style={styles.subMeta}>
-            {payload.publication} · {payload.authorName} · {payload.readTimeMin} min read
+            <Text style={{ color: theme.accentDark, fontWeight: "700" }}>
+              {payload.publication}
+            </Text>
+            {" · "}
+            {payload.authorName}
+            {" · "}
+            {payload.readTimeMin} min read
           </Text>
-          <Text style={styles.title}>{payload.title}</Text>
+          <Text style={styles.blogTitle}>{payload.title}</Text>
           <Text style={styles.subtitle}>{payload.subtitle}</Text>
           <Text style={styles.pullQuote}>“{payload.pullQuote}”</Text>
           {expanded &&
@@ -131,22 +146,27 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
                 <Text style={styles.body}>{sec.body}</Text>
               </View>
             ))}
-          {expanded &&
-            payload.comments.map((c) => (
-              <View key={c.id} style={styles.commentBox}>
-                <Text style={styles.commentAuthor}>
-                  {c.author} · {c.postedAgo}
-                </Text>
-                <Text style={styles.commentText}>{c.body}</Text>
-              </View>
-            ))}
+          {expanded && (
+            <View style={styles.threadTree}>
+              {payload.comments.map((c) => (
+                <View key={c.id} style={styles.commentNode}>
+                  <Text style={styles.commentAuthor}>
+                    {c.author} · {c.stance}
+                  </Text>
+                  <Text style={styles.commentText}>{c.body}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
       <View style={styles.footerRow}>
-        <View style={styles.footerRight}>
+        <View style={styles.footerGroup}>
           <Pressable onPress={() => setExpanded((v) => !v)} style={styles.actionBtn}>
-            <Text style={styles.actionText}>{expanded ? "Collapse" : "Preview"}</Text>
+            <Text style={styles.actionTextStrong}>
+              {expanded ? "Collapse" : "Preview"}
+            </Text>
           </Pressable>
           <Pressable
             onPress={() =>
@@ -157,10 +177,10 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
             }
             style={styles.actionBtn}
           >
-            <Text style={styles.actionText}>Full Reader</Text>
+            <Text style={styles.actionText}>Full reader</Text>
           </Pressable>
         </View>
-        <View style={styles.footerRight}>
+        <View style={styles.footerGroup}>
           <Pressable
             onPress={() => onFeedback?.(item.id, "more_like_this")}
             style={styles.actionBtn}
@@ -174,7 +194,14 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
             <Text style={styles.actionText}>Less</Text>
           </Pressable>
           <Pressable onPress={() => onBookmark?.(item.id)} style={styles.actionBtn}>
-            <Text style={styles.actionText}>{item.isBookmarked ? "Saved" : "Save"}</Text>
+            <Text
+              style={[
+                styles.actionText,
+                item.isBookmarked && { color: palette.accent, fontWeight: "700" },
+              ]}
+            >
+              {item.isBookmarked ? "Saved" : "Save"}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -183,101 +210,97 @@ export function FeedCard({ item, onBookmark, onFeedback }: FeedCardProps) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: palette.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderLeftWidth: 4,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  badge: {
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.8,
-  },
-  metaText: {
-    color: palette.textSubtle,
-    fontSize: 11,
-    flexShrink: 1,
+  item: {
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+    paddingVertical: spacing.xl,
   },
   bodyBlock: {
     gap: spacing.sm,
   },
+  chanBlock: {
+    backgroundColor: "#1A1F18",
+    padding: spacing.md,
+    borderRadius: radii.sm,
+  },
   subMeta: {
-    color: palette.textMuted,
+    color: palette.textSubtle,
     fontSize: 12,
   },
   title: {
     color: palette.text,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "700",
-    lineHeight: 23,
+    lineHeight: 24,
+  },
+  blogTitle: {
+    color: palette.text,
+    fontSize: 21,
+    fontWeight: "600",
+    lineHeight: 27,
   },
   subtitle: {
     color: palette.textMuted,
     fontSize: 14,
+    fontStyle: "italic",
     lineHeight: 20,
   },
   body: {
-    color: palette.text,
-    fontSize: 14,
-    lineHeight: 21,
+    color: palette.textMuted,
+    fontSize: 15,
+    lineHeight: 23,
   },
   pullQuote: {
-    color: "#FBBF24",
-    fontSize: 14,
+    color: palette.text,
+    fontSize: 15,
     fontStyle: "italic",
     borderLeftWidth: 2,
-    borderLeftColor: "#F59E0B",
+    borderLeftColor: palette.accent,
     paddingLeft: spacing.md,
+    lineHeight: 22,
   },
   greentext: {
-    color: "#78D66B",
+    color: "#76B86C",
     fontSize: 13,
     lineHeight: 19,
   },
   quoteLink: {
-    color: "#FF7B54",
+    color: palette.accent,
     fontSize: 12,
     fontWeight: "600",
   },
-  commentBox: {
-    backgroundColor: palette.surfaceElevated,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: 4,
+  threadTree: {
+    marginTop: spacing.xs,
+    borderLeftWidth: 1,
+    borderLeftColor: palette.border,
+    paddingLeft: spacing.md,
+    gap: spacing.md,
+  },
+  commentNode: {
+    gap: 3,
+  },
+  chanReply: {
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+    paddingTop: spacing.sm,
+    gap: 3,
   },
   nestedReply: {
     marginTop: spacing.sm,
     paddingLeft: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: palette.border,
+    borderLeftWidth: 1,
+    borderLeftColor: palette.borderSubtle,
     gap: 2,
   },
   commentAuthor: {
-    color: palette.textMuted,
+    color: palette.text,
     fontSize: 12,
     fontWeight: "600",
   },
   commentText: {
-    color: palette.text,
-    fontSize: 13,
-    lineHeight: 19,
+    color: palette.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
   },
   tweetItem: {
     gap: 4,
@@ -291,31 +314,30 @@ const styles = StyleSheet.create({
   },
   sectionHeading: {
     color: palette.text,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "700",
   },
   footerRow: {
     marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: palette.borderSubtle,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  footerRight: {
+  footerGroup: {
     flexDirection: "row",
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   actionBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.sm,
-    backgroundColor: palette.surfaceElevated,
+    paddingVertical: 4,
   },
-  actionText: {
-    color: palette.textMuted,
+  actionTextStrong: {
+    color: palette.text,
     fontSize: 12,
     fontWeight: "600",
+  },
+  actionText: {
+    color: palette.textSubtle,
+    fontSize: 12,
+    fontWeight: "500",
   },
 });

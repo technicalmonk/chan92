@@ -1,54 +1,77 @@
-export const palette = {
-  bg: "#090B10",
-  surface: "#111520",
-  surfaceElevated: "#181E2E",
-  surfaceHover: "#1F263A",
-  border: "#252D42",
-  borderSubtle: "#1B2133",
-  text: "#F3F5FA",
-  textMuted: "#A0AAC2",
-  textSubtle: "#6E7891",
-  accent: "#E2E8F0",
-  accentStrong: "#FFFFFF",
-  danger: "#F43F5E",
-  success: "#22C55E",
+export const lightPalette = {
+  bg: "#F5F2EA",
+  surface: "#FCFBF7",
+  surfaceElevated: "#EDE8DC",
+  surfaceHover: "#E5DEC9",
+  border: "#DDD5C6",
+  borderSubtle: "#EAE3D5",
+  text: "#181614",
+  textMuted: "#4E4840",
+  textSubtle: "#746C61",
+  accent: "#B83B1D",
+  accentStrong: "#181614",
+  danger: "#B91C1C",
+  success: "#2F6F3E",
 } as const;
+
+export const darkPalette = {
+  bg: "#141311",
+  surface: "#1B1916",
+  surfaceElevated: "#25221D",
+  surfaceHover: "#2E2A24",
+  border: "#2E2A24",
+  borderSubtle: "#221F1B",
+  text: "#EFECE4",
+  textMuted: "#B6AFA3",
+  textSubtle: "#8B8478",
+  accent: "#E05A3A",
+  accentStrong: "#EFECE4",
+  danger: "#E5534B",
+  success: "#68B26E",
+} as const;
+
+/** Default warm-carbon palette for native mobile dark-mode surfaces */
+export const palette = darkPalette;
 
 export const formatTheme = {
   reddit: {
     label: "Reddit",
     shortLabel: "r/",
-    accent: "#FF5C35",
-    bgTint: "rgba(255, 92, 53, 0.12)",
-    borderTint: "rgba(255, 92, 53, 0.35)",
+    accent: "#C94A22",
+    accentDark: "#F06A42",
+    bgTint: "rgba(201, 74, 34, 0.10)",
+    borderTint: "rgba(201, 74, 34, 0.28)",
   },
   chan: {
     label: "4chan",
     shortLabel: "/b/",
-    accent: "#6BC45E",
-    bgTint: "rgba(107, 196, 94, 0.12)",
-    borderTint: "rgba(107, 196, 94, 0.35)",
+    accent: "#3D7A37",
+    accentDark: "#76B86C",
+    bgTint: "rgba(61, 122, 55, 0.10)",
+    borderTint: "rgba(61, 122, 55, 0.28)",
   },
   tweet: {
     label: "X Stream",
     shortLabel: "@",
-    accent: "#38BDF8",
-    bgTint: "rgba(56, 189, 248, 0.12)",
-    borderTint: "rgba(56, 189, 248, 0.35)",
+    accent: "#1D6FA5",
+    accentDark: "#5CB3E8",
+    bgTint: "rgba(29, 111, 165, 0.10)",
+    borderTint: "rgba(29, 111, 165, 0.28)",
   },
   blog: {
     label: "Blog",
     shortLabel: "Essay",
-    accent: "#F59E0B",
-    bgTint: "rgba(245, 158, 11, 0.12)",
-    borderTint: "rgba(245, 158, 11, 0.35)",
+    accent: "#9A6312",
+    accentDark: "#E3A94B",
+    bgTint: "rgba(154, 99, 18, 0.10)",
+    borderTint: "rgba(154, 99, 18, 0.28)",
   },
 } as const;
 
 export const radii = {
-  sm: 8,
-  md: 12,
-  lg: 16,
+  sm: 6,
+  md: 8,
+  lg: 10,
   pill: 999,
 } as const;
 
