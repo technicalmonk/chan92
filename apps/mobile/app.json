@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Channel92",
+    "slug": "channel92",
+    "version": "0.1.0",
+    "scheme": "channel92",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.channel92.app"
+    },
+    "android": {
+      "package": "com.channel92.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0D12"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

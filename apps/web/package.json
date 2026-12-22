@@ -1,0 +1,40 @@
+{
+  "name": "@channel92/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.900.0",
+    "@aws-sdk/s3-presigned-post": "^3.900.0",
+    "@aws-sdk/s3-request-presigner": "^3.900.0",
+    "@channel92/ai": "*",
+    "@channel92/api-client": "*",
+    "@channel92/db": "*",
+    "@channel92/shared": "*",
+    "@channel92/ui-tokens": "*",
+    "@neon/auth": "^0.9.0",
+    "@vercel/functions": "^3.10.0",
+    "files-sdk": "^3.2.4",
+    "jose": "^6.3.1",
+    "lucide-react": "^0.546.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.2"
+  }
+}

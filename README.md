@@ -1,86 +1,41 @@
-# Chan92
+# Channel92
 
-Chan92 is an innovative content transformation platform that uses local large language models (LLMs) to convert book content into engaging social media-style formats. Upload books in various formats (PDF, EPUB, MOBI), process them through local LLMs, and generate multiple content types - Reddit-style posts with comments, 4chan-style threads, tweets, and blog posts.
+**Tune your own endless internet.** Channel92 is a cross-platform (iOS, Android, and Web) content generation system that transforms your interests—and optionally your uploaded books, articles, PDFs, EPUBs, and notes—into a seemingly unlimited stream of digestible simulated internet formats (**Reddit threads**, **4chan boards**, **X streams**, and **Blog essays**).
 
-## Overview
+## Monorepo Architecture
 
-Chan92 reimagines the solitary reading experience by creating a bridge between traditional literature and contemporary digital discourse. It transforms static text into dynamic conversations, giving readers the chance to see how their favorite books might be discussed across various online communities.
-
-### Key Features
-
-- **Document Library**: Upload and manage books in multiple formats (PDF, EPUB, MOBI)
-- **Content Generation**: Transform books into Reddit posts/comments, 4chan threads, tweets, and blog posts
-- **LLM Integration**: Powered by local large language models for privacy and customization
-- **Content Persistence**: Save generated content for future reference
-
-## Getting Started
-
-### Prerequisites
-
-1. **Download and Install LM Studio** from [https://lmstudio.ai/](https://lmstudio.ai/)
-2. **Load your preferred model** in LM Studio (recommended: latest 70B parameter models like LLaMA, Falcon, or MPT)
-3. **Enable the API server** in LM Studio (it should run on port 1234)
-
-### Installation
-
-```powershell
-# Clone the repository
-git clone https://github.com/yourusername/chan92.git
-cd chan92
-
-# Install dependencies
-npm install
-
-# Start the development server
-npm run dev
+```text
+apps/
+  web/         Next.js 16 App Router (Web UI + /api/v1/* backend on Vercel)
+  mobile/      Expo React Native + Expo Router (iOS & Android)
+packages/
+  shared/      Zod domain schemas & types (Channel, FeedItem, Reddit/Chan/Tweet/Blog)
+  db/          Drizzle ORM schema & Lakebase Postgres client (Neon)
+  ai/          Diversity-first AI engine (Persona Cast, Friction Matrix, multi-model AI Gateway rotation)
+  api-client/  Typed fetch client shared by Web & Mobile
+  ui-tokens/   Shared design system tokens & format accent palettes
+neon.ts        Neon IaC (Lakebase Postgres, Managed Better Auth, Object Storage)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the application.
+## Quick Start
 
-## Usage
+1. **Install dependencies**:
+   ```bash
+   npm install
+   ```
+2. **Pull Neon branch environment variables**:
+   ```bash
+   neon deploy
+   ```
+   Ensure `.env.local` also includes `NEON_AUTH_COOKIE_SECRET` (32+ char secret) and `AI_GATEWAY_API_KEY` (or run `vercel env pull` for OIDC).
+3. **Push Drizzle schema to Lakebase Postgres**:
+   ```bash
+   npm run db:push
+   ```
+4. **Run Web & Mobile**:
+   ```bash
+   npm run dev:web
+   npm run dev:mobile
+   ```
 
-1. **Upload a Book**: Add a book in PDF, EPUB, or MOBI format to your library
-2. **Process Content**: Select a book and start the transformation process
-3. **Explore Formats**: View your book content reimagined as Reddit posts, 4chan threads, tweets, or blog posts
-4. **Regenerate or Save**: Regenerate specific content types or save outputs for later reference
-
-## Utility Scripts
-
-The application includes several utility scripts for working with LM Studio:
-
-- `src/scripts/check-llm-server.ps1`: Check if the LM Studio server is running
-- `src/scripts/lmstudio_example.py`: Example Python script for using the LM Studio API
-- `src/scripts/lmstudio_curl_examples.ps1`: Example PowerShell script with curl commands
-- `src/scripts/chat_assistant.py`: Interactive chat assistant using LM Studio
-
-## Technical Details
-
-Chan92 is built with:
-
-- [Next.js](https://nextjs.org) for the frontend framework
-- Local LLM integration via LM Studio
-- Document parsing for multiple book formats
-- Asynchronous content generation with streaming responses
-
-## Deployment
-
-### Local Development
-
-```powershell
-npm run dev
-```
-
-### Production Build
-
-```powershell
-npm run build
-npm start
-```
-
-### Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new) from the creators of Next.js.
-
-## License
-
-[MIT](LICENSE)
+> Legacy April 2025 Chan92 v1 is archived on the `legacy-v1` branch (`v1-archive` tag).

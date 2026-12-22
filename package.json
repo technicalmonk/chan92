@@ -1,34 +1,32 @@
 {
-  "name": "chan92-app",
-  "version": "0.1.0",
+  "name": "channel92",
   "private": true,
+  "type": "module",
+  "packageManager": "npm@11.8.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@channel92/web",
+    "dev:mobile": "turbo run dev --filter=@channel92/mobile",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "db:generate": "npm run db:generate --workspace=@channel92/db",
+    "db:push": "npm run db:push --workspace=@channel92/db",
+    "db:studio": "npm run db:studio --workspace=@channel92/db"
   },
   "dependencies": {
-    "axios": "^1.8.4",
-    "ffmpeg": "^0.0.4",
-    "fs": "^0.0.1-security",
-    "next": "^15.3.1",
-    "pdf2md": "^1.0.2",
-    "pdfjs-dist": "^5.1.91",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-markdown": "^10.1.0",
-    "rehype-sanitize": "^6.0.0"
+    "@neon/config": "^1.18.2"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20.17.30",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "15.3.1",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "turbo": "^2.11.17",
+    "typescript": "^5.9.2",
+    "tsx": "^4.20.6"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }
