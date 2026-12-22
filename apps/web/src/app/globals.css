@@ -48,6 +48,116 @@ html.dark {
   --danger-border: #522424;
 }
 
+/* ============================================================================
+   PLANET CHAMELEON THEMES — Each planet adopts its authentic platform world
+   ============================================================================ */
+
+/* Planet: Reddit */
+.planet-reddit {
+  --p-bg: #dae0e6;
+  --p-surface: #ffffff;
+  --p-surface-alt: #f6f7f8;
+  --p-border: #cccdd1;
+  --p-border-subtle: #edeff1;
+  --p-ink: #1a1a1b;
+  --p-ink-muted: #576f76;
+  --p-accent: #ff4500;
+  --p-accent-soft: #fff2ed;
+  --p-downvote: #7193ff;
+  --p-link: #0079d3;
+}
+html.dark .planet-reddit {
+  --p-bg: #0b1416;
+  --p-surface: #131f23;
+  --p-surface-alt: #1a282d;
+  --p-border: #28363c;
+  --p-border-subtle: #1e2c31;
+  --p-ink: #f2f4f5;
+  --p-ink-muted: #8ba2ad;
+  --p-accent: #ff5414;
+  --p-accent-soft: #2a1812;
+  --p-downvote: #7193ff;
+  --p-link: #4fbcff;
+}
+
+/* Planet: 4chan (Yotsuba classic light / Tomorrow classic dark) */
+.planet-chan {
+  --p-bg: #ffffee;
+  --p-surface: #f0e0d6;
+  --p-surface-alt: #f7ece4;
+  --p-border: #d9bfb7;
+  --p-border-subtle: #e6d5cb;
+  --p-ink: #800000;
+  --p-body: #2b1810;
+  --p-ink-muted: #705548;
+  --p-accent: #cc1105;
+  --p-name: #117743;
+  --p-greentext: #789922;
+  --p-quote: #dd0000;
+}
+html.dark .planet-chan {
+  --p-bg: #1d1f21;
+  --p-surface: #282a2e;
+  --p-surface-alt: #232528;
+  --p-border: #373b41;
+  --p-border-subtle: #2f3237;
+  --p-ink: #c5c8c6;
+  --p-body: #c5c8c6;
+  --p-ink-muted: #8a9196;
+  --p-accent: #b294bb;
+  --p-name: #b5bd68;
+  --p-greentext: #b5bd68;
+  --p-quote: #cc6666;
+}
+
+/* Planet: X / Microblog */
+.planet-tweet {
+  --p-bg: #ffffff;
+  --p-surface: #ffffff;
+  --p-surface-alt: #f7f9f9;
+  --p-border: #eff3f4;
+  --p-border-subtle: #eff3f4;
+  --p-ink: #0f1419;
+  --p-ink-muted: #536471;
+  --p-accent: #1d9bf0;
+  --p-like: #f91880;
+  --p-repost: #00ba7c;
+}
+html.dark .planet-tweet {
+  --p-bg: #000000;
+  --p-surface: #000000;
+  --p-surface-alt: #16181c;
+  --p-border: #2f3336;
+  --p-border-subtle: #202327;
+  --p-ink: #e7e9ea;
+  --p-ink-muted: #71767b;
+  --p-accent: #1d9bf0;
+  --p-like: #f91880;
+  --p-repost: #00ba7c;
+}
+
+/* Planet: Blog / Independent Magazine */
+.planet-blog {
+  --p-bg: #f7f4ec;
+  --p-surface: #fcfbf7;
+  --p-surface-alt: #efeae0;
+  --p-border: #ddd5c6;
+  --p-border-subtle: #eae3d5;
+  --p-ink: #181614;
+  --p-ink-muted: #665e53;
+  --p-accent: #b83b1d;
+}
+html.dark .planet-blog {
+  --p-bg: #141311;
+  --p-surface: #1b1916;
+  --p-surface-alt: #24211c;
+  --p-border: #2e2a24;
+  --p-border-subtle: #23201b;
+  --p-ink: #efece4;
+  --p-ink-muted: #989083;
+  --p-accent: #e05a3a;
+}
+
 html,
 body {
   background-color: var(--bg);

@@ -69,10 +69,12 @@ export async function POST(request: Request) {
 
   let seededCount = 0;
   try {
+    const primaryPlanet = created.enabledFormats[0] ?? "reddit";
     const seeded = await generateAndStoreWave({
       channel: created,
       userId: user.id,
       count: 4,
+      forcedFormat: primaryPlanet,
     });
     seededCount = seeded.length;
   } catch (err) {

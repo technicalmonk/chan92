@@ -90,21 +90,35 @@ export async function GET(
     }
   }
 
+  const activeFormat =
+    formatParam && ContentFormatSchema.safeParse(formatParam).success
+      ? (formatParam as "reddit" | "chan" | "tweet" | "blog")
+      : undefined;
+
+  const unseenConditions = [
+    eq(feedItems.channelId, channel.id),
+    eq(feedItems.isSeen, false),
+  ];
+  if (activeFormat) {
+    unseenConditions.push(eq(feedItems.format, activeFormat));
+  }
+
   const [unseenRow] = await db
     .select({ count: sql<number>`count(*)` })
     .from(feedItems)
-    .where(and(eq(feedItems.channelId, channel.id), eq(feedItems.isSeen, false)));
+    .where(and(...unseenConditions));
 
   const unseenRemaining = Number(unseenRow?.count ?? 0);
   let refillTriggered = false;
 
-  if (unseenRemaining < 5) {
+  if (unseenRemaining > 0 && unseenRemaining < 4) {
     refillTriggered = true;
     waitUntil(
       generateAndStoreWave({
         channel,
         userId: user.id,
         count: 4,
+        forcedFormat: activeFormat,
       }).catch((err) => {
         console.warn("[Channel92] Background refill failed:", err);
       })

@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
   FileUp,
   Link2,
   LogOut,
   Plus,
-  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { createApiClient } from "@channel92/api-client";
@@ -23,6 +22,22 @@ import { authClient } from "@/lib/auth/client";
 import { AuthGate } from "./AuthGate";
 import { FeedCard } from "./FeedCard";
 import { ThemeToggle } from "./ThemeToggle";
+import { BlogPlanet } from "./planets/BlogPlanet";
+import { ChanPlanet } from "./planets/ChanPlanet";
+import { RedditPlanet } from "./planets/RedditPlanet";
+import { TweetPlanet } from "./planets/TweetPlanet";
+
+const PLANET_TABS: {
+  id: ContentFormat;
+  glyph: string;
+  label: string;
+  accentVar: string;
+}[] = [
+  { id: "reddit", glyph: "r/", label: "Reddit", accentVar: "var(--fmt-reddit)" },
+  { id: "chan", glyph: "/", label: "4chan", accentVar: "var(--fmt-chan)" },
+  { id: "tweet", glyph: "@", label: "X Stream", accentVar: "var(--fmt-tweet)" },
+  { id: "blog", glyph: "§", label: "Essays", accentVar: "var(--fmt-blog)" },
+];
 
 export function Channel92Shell() {
   const api = useMemo(() => createApiClient({ baseUrl: "" }), []);
@@ -32,14 +47,17 @@ export function Channel92Shell() {
 
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"feed" | "saved">("feed");
-  const [formatFilter, setFormatFilter] = useState<ContentFormat | "all">("all");
+  const [activePlanet, setActivePlanet] = useState<ContentFormat>("reddit");
+  const [viewMode, setViewMode] = useState<"planet" | "saved">("planet");
 
   const [items, setItems] = useState<FeedItem[]>([]);
   const [savedItems, setSavedItems] = useState<FeedItem[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Track which channel+planet combos were already auto-populated this session
+  const autoSeededRef = useRef<Set<string>>(new Set());
 
   // Create channel inline composer
   const [showCreate, setShowCreate] = useState(false);
@@ -61,6 +79,21 @@ export function Channel92Shell() {
     [channels, activeChannelId]
   );
 
+  const availablePlanets = useMemo(() => {
+    if (!activeChannel) return PLANET_TABS;
+    const enabled = new Set(activeChannel.enabledFormats);
+    const list = PLANET_TABS.filter((p) => enabled.has(p.id));
+    return list.length > 0 ? list : PLANET_TABS;
+  }, [activeChannel]);
+
+  // Keep activePlanet valid when switching channels
+  useEffect(() => {
+    if (!activeChannel) return;
+    if (!activeChannel.enabledFormats.includes(activePlanet)) {
+      setActivePlanet(activeChannel.enabledFormats[0] ?? "reddit");
+    }
+  }, [activeChannel, activePlanet]);
+
   const checkSessionAndLoad = useCallback(async () => {
     setCheckingAuth(true);
     try {
@@ -74,6 +107,7 @@ export function Channel92Shell() {
       setChannels(res.channels);
       if (res.channels[0]) {
         setActiveChannelId((prev) => prev ?? res.channels[0]!.id);
+        setActivePlanet(res.channels[0]!.enabledFormats[0] ?? "reddit");
       }
     } catch {
       setUserEmail(null);
@@ -86,25 +120,62 @@ export function Channel92Shell() {
     void checkSessionAndLoad();
   }, [checkSessionAndLoad]);
 
-  const loadFeed = useCallback(async () => {
-    if (!activeChannelId || viewMode !== "feed") return;
+  const generateForPlanet = useCallback(
+    async (channelId: string, planet: ContentFormat, nudge?: string) => {
+      setGenerating(true);
+      setError(null);
+      try {
+        const count = planet === "blog" ? 3 : 4;
+        const res = await api.generateBatch(channelId, {
+          count,
+          format: planet,
+          nudge: nudge?.trim() || undefined,
+        });
+        setItems((prev) => {
+          const existingIds = new Set(prev.map((i) => i.id));
+          const fresh = res.items.filter((i) => !existingIds.has(i.id));
+          return [...fresh, ...prev];
+        });
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Generation failed. Check AI Gateway credentials and try again."
+        );
+      } finally {
+        setGenerating(false);
+      }
+    },
+    [api]
+  );
+
+  const loadPlanetFeed = useCallback(async () => {
+    if (!activeChannelId || viewMode !== "planet") return;
     setLoadingFeed(true);
     setError(null);
     try {
       const res = await api.getChannelFeed(activeChannelId, {
-        format: formatFilter === "all" ? undefined : formatFilter,
+        format: activePlanet,
+        limit: 20,
       });
       setItems(res.items);
+
+      // Auto-populate an untouched planet on first visit so it immediately feels alive
+      const seedKey = `${activeChannelId}:${activePlanet}`;
+      if (res.items.length === 0 && !autoSeededRef.current.has(seedKey)) {
+        autoSeededRef.current.add(seedKey);
+        void generateForPlanet(activeChannelId, activePlanet);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load channel feed.");
+      setError(err instanceof Error ? err.message : "Could not load planet feed.");
     } finally {
       setLoadingFeed(false);
     }
-  }, [activeChannelId, api, formatFilter, viewMode]);
+  }, [activeChannelId, activePlanet, api, generateForPlanet, viewMode]);
 
   useEffect(() => {
-    void loadFeed();
-  }, [loadFeed]);
+    void loadPlanetFeed();
+  }, [loadPlanetFeed]);
 
   useEffect(() => {
     if (viewMode === "saved" && userEmail) {
@@ -144,9 +215,14 @@ export function Channel92Shell() {
         interests,
         enabledFormats: newFormats,
       });
+      const firstPlanet = res.channel.enabledFormats[0] ?? "reddit";
+      if (res.seededCount > 0) {
+        autoSeededRef.current.add(`${res.channel.id}:${firstPlanet}`);
+      }
       setChannels((prev) => [...prev, res.channel]);
       setActiveChannelId(res.channel.id);
-      setViewMode("feed");
+      setActivePlanet(firstPlanet);
+      setViewMode("planet");
       setNewName("");
       setNewInterests("");
       setShowCreate(false);
@@ -154,28 +230,6 @@ export function Channel92Shell() {
       setError(err instanceof Error ? err.message : "Could not create channel.");
     } finally {
       setCreatingChannel(false);
-    }
-  };
-
-  const handleGenerateWave = async () => {
-    if (!activeChannelId || generating) return;
-    setGenerating(true);
-    setError(null);
-    try {
-      const res = await api.generateBatch(activeChannelId, {
-        count: 4,
-        format: formatFilter === "all" ? undefined : formatFilter,
-        nudge: nudgeDraft.trim() || undefined,
-      });
-      setItems((prev) => [...res.items, ...prev]);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Generation failed. Verify AI Gateway credentials and try again."
-      );
-    } finally {
-      setGenerating(false);
     }
   };
 
@@ -242,8 +296,10 @@ export function Channel92Shell() {
   const handleRemixItem = async (id: string, targetFormat: ContentFormat) => {
     setError(null);
     try {
-      const res = await api.remixFeedItem(id, targetFormat);
-      setItems((prev) => [res.item, ...prev]);
+      await api.remixFeedItem(id, targetFormat);
+      // Hop straight to the destination planet so the user sees the remixed thread
+      setActivePlanet(targetFormat);
+      setViewMode("planet");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remix thread.");
     }
@@ -324,11 +380,31 @@ export function Channel92Shell() {
     return <AuthGate onAuthenticated={() => void checkSessionAndLoad()} />;
   }
 
-  const displayedItems = viewMode === "saved" ? savedItems : items;
+  const planetProps = activeChannel
+    ? {
+        channel: activeChannel,
+        items,
+        loading: loadingFeed,
+        generating,
+        onGenerate: () =>
+          void generateForPlanet(
+            activeChannel.id,
+            activePlanet,
+            nudgeDraft.trim() || undefined
+          ),
+        onBookmark: (id: string) => void handleBookmark(id),
+        onFeedback: (id: string, signal: "more_like_this" | "less_like_this") =>
+          void api.sendFeedback(id, signal),
+        onExpand: handleExpandItem,
+        onRemix: handleRemixItem,
+        getExportUrl: (id: string, format?: "md" | "html" | "json") =>
+          api.getExportUrl(id, format),
+      }
+    : null;
 
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-[var(--bg)] text-[var(--ink)] lg:grid-cols-[248px_minmax(0,1fr)_292px]">
-      {/* Left Rail: Channel Dial */}
+    <div className="grid min-h-screen grid-cols-1 bg-[var(--bg)] text-[var(--ink)] lg:grid-cols-[248px_minmax(0,1fr)_288px]">
+      {/* Left Rail: Universe (Channel) Dial */}
       <aside className="flex flex-col border-b border-[var(--rule)] bg-[var(--surface)] lg:sticky lg:top-0 lg:h-screen lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between border-b border-[var(--rule)] px-5 py-4">
           <div className="flex items-baseline gap-2">
@@ -345,7 +421,7 @@ export function Channel92Shell() {
 
         <div className="flex items-center justify-between px-5 pt-5 pb-2">
           <span className="text-xs font-semibold text-[var(--ink-muted)]">
-            Channels
+            Universes
           </span>
           <button
             type="button"
@@ -359,7 +435,7 @@ export function Channel92Shell() {
 
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4" aria-label="Channels">
           {channels.map((ch) => {
-            const active = viewMode === "feed" && ch.id === activeChannelId;
+            const active = viewMode === "planet" && ch.id === activeChannelId;
             return (
               <div
                 key={ch.id}
@@ -373,7 +449,7 @@ export function Channel92Shell() {
                   type="button"
                   onClick={() => {
                     setActiveChannelId(ch.id);
-                    setViewMode("feed");
+                    setViewMode("planet");
                   }}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
@@ -400,12 +476,12 @@ export function Channel92Shell() {
 
           {channels.length === 0 && (
             <p className="px-2.5 py-3 text-xs leading-relaxed text-[var(--ink-muted)]">
-              No channels yet. Select <strong>New</strong> to build your first topic dial.
+              No channels yet. Select <strong>New</strong> to spin up your first universe.
             </p>
           )}
         </nav>
 
-        <div className="border-t border-[var(--rule)] px-3 py-3 space-y-1">
+        <div className="space-y-1 border-t border-[var(--rule)] px-3 py-3">
           <button
             type="button"
             onClick={() => setViewMode("saved")}
@@ -433,229 +509,218 @@ export function Channel92Shell() {
         </div>
       </aside>
 
-      {/* Center Column: Editorial Feed Stream */}
-      <main className="mx-auto w-full max-w-[740px] px-6 py-8 sm:px-10">
+      {/* Center Stage: Pure Planet Switcher + Chameleon World */}
+      <main className="flex min-w-0 flex-col">
         {showCreate && (
           <form
             onSubmit={handleCreateChannel}
-            className="mb-8 space-y-4 border-b border-[var(--rule-strong)] pb-7"
+            className="border-b border-[var(--rule-strong)] bg-[var(--surface)] px-6 py-6 sm:px-10"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="font-serif-display text-xl font-medium text-[var(--ink)]">
-                New channel
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                Cancel
-              </button>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="c92-new-name"
-                  className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+            <div className="mx-auto max-w-3xl space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif-display text-xl font-medium text-[var(--ink)]">
+                  Create a new channel universe
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
-                  Channel name
-                </label>
-                <input
-                  id="c92-new-name"
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Roman Urban Logistics"
-                  className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
-                />
+                  Cancel
+                </button>
               </div>
-              <div>
-                <label
-                  htmlFor="c92-new-interests"
-                  className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
-                >
-                  Topics (comma-separated)
-                </label>
-                <input
-                  id="c92-new-interests"
-                  type="text"
-                  required
-                  value={newInterests}
-                  onChange={(e) => setNewInterests(e.target.value)}
-                  placeholder="amphorae, Ostia, grain supply, Juvenal"
-                  className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="c92-new-name"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Channel name
+                  </label>
+                  <input
+                    id="c92-new-name"
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Roman Urban Logistics"
+                    className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="c92-new-interests"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Topics (comma-separated)
+                  </label>
+                  <input
+                    id="c92-new-interests"
+                    type="text"
+                    required
+                    value={newInterests}
+                    onChange={(e) => setNewInterests(e.target.value)}
+                    placeholder="amphorae, Ostia, grain supply, Juvenal"
+                    className="w-full rounded-md border border-[var(--rule-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                {ALL_CONTENT_FORMATS.map((fmt) => {
-                  const active = newFormats.includes(fmt);
-                  return (
-                    <label
-                      key={fmt}
-                      className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-secondary)]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() =>
-                          setNewFormats((prev) =>
-                            prev.includes(fmt)
-                              ? prev.length > 1
-                                ? prev.filter((f) => f !== fmt)
-                                : prev
-                              : [...prev, fmt]
-                          )
-                        }
-                        className="accent-[var(--accent)]"
-                      />
-                      <span>{formatTheme[fmt].label}</span>
-                    </label>
-                  );
-                })}
-              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  {ALL_CONTENT_FORMATS.map((fmt) => {
+                    const active = newFormats.includes(fmt);
+                    return (
+                      <label
+                        key={fmt}
+                        className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-secondary)]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={() =>
+                            setNewFormats((prev) =>
+                              prev.includes(fmt)
+                                ? prev.length > 1
+                                  ? prev.filter((f) => f !== fmt)
+                                  : prev
+                                : [...prev, fmt]
+                            )
+                          }
+                          className="accent-[var(--accent)]"
+                        />
+                        <span>{formatTheme[fmt].label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
 
-              <button
-                type="submit"
-                disabled={creatingChannel}
-                className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-              >
-                {creatingChannel ? "Creating & seeding..." : "Create channel"}
-              </button>
+                <button
+                  type="submit"
+                  disabled={creatingChannel}
+                  className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                >
+                  {creatingChannel ? "Launching universe..." : "Launch channel"}
+                </button>
+              </div>
             </div>
           </form>
         )}
 
-        <header className="border-b border-[var(--rule)] pb-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="font-serif-display text-3xl font-medium leading-tight tracking-[-0.02em] text-[var(--ink)]">
-                {viewMode === "saved" ? (
-                  "Saved archive"
-                ) : activeChannel ? (
-                  <>
-                    <span className="mr-2 font-mono-data text-base font-normal text-[var(--ink-muted)]">
-                      {String(activeChannel.channelNumber).padStart(2, "0")}
-                    </span>
-                    {activeChannel.name}
-                  </>
-                ) : (
-                  "Your channels"
-                )}
-              </h1>
-              {viewMode === "feed" && activeChannel && (
-                <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-                  {activeChannel.interests.join(" · ")}
-                </p>
-              )}
-            </div>
-
-            {viewMode === "feed" && activeChannel && (
-              <button
-                type="button"
-                onClick={() => void handleGenerateWave()}
-                disabled={generating}
-                className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`}
-                  strokeWidth={2}
-                />
-                {generating ? "Writing wave..." : "Generate wave"}
-              </button>
-            )}
-          </div>
-
-          {viewMode === "feed" && activeChannel && (
-            <div className="mt-5 -mb-5 flex flex-wrap gap-1" role="tablist" aria-label="Filter by format">
-              {(["all", ...ALL_CONTENT_FORMATS] as const).map((fmt) => {
-                const active = formatFilter === fmt;
+        {/* Top Planet Switcher Bar */}
+        {viewMode === "planet" && activeChannel && (
+          <nav
+            aria-label="Channel planets"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--surface)] px-5 py-0 sm:px-8"
+          >
+            <div className="flex items-center gap-1" role="tablist">
+              {availablePlanets.map((planet) => {
+                const active = activePlanet === planet.id;
                 return (
                   <button
-                    key={fmt}
+                    key={planet.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setFormatFilter(fmt)}
-                    className={`border-b-2 px-3 py-2 text-xs font-semibold transition ${
+                    onClick={() => setActivePlanet(planet.id)}
+                    className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-3 text-xs font-semibold transition ${
                       active
-                        ? "border-[var(--ink)] text-[var(--ink)]"
+                        ? "text-[var(--ink)]"
                         : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"
                     }`}
+                    style={
+                      active
+                        ? { borderBottomColor: planet.accentVar }
+                        : undefined
+                    }
                   >
-                    {fmt === "all" ? "All" : formatTheme[fmt].label}
+                    <span
+                      className="font-mono-data text-[11px]"
+                      style={{ color: active ? planet.accentVar : undefined }}
+                    >
+                      {planet.glyph}
+                    </span>
+                    <span>{planet.label}</span>
                   </button>
                 );
               })}
             </div>
-          )}
-        </header>
+
+            <span className="hidden font-mono-data text-[11px] text-[var(--ink-muted)] sm:inline">
+              CH {String(activeChannel.channelNumber).padStart(2, "0")} · {activeChannel.name}
+            </span>
+          </nav>
+        )}
 
         {error && (
           <div
             role="alert"
-            className="mt-5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-xs text-[var(--danger)]"
+            className="border-b border-[var(--danger-border)] bg-[var(--danger-bg)] px-6 py-2.5 text-xs text-[var(--danger)]"
           >
             {error}
           </div>
         )}
 
-        <div className="pt-2">
-          {loadingFeed && displayedItems.length === 0 ? (
-            <div className="py-16 text-center text-sm text-[var(--ink-muted)]">
-              Loading channel...
-            </div>
-          ) : displayedItems.length === 0 ? (
-            <div className="py-16 text-center">
-              <p className="font-serif-display text-xl font-medium text-[var(--ink)]">
-                {viewMode === "saved"
-                  ? "No saved threads yet"
-                  : activeChannel
-                    ? "Nothing on this channel yet"
-                    : "Create your first channel"}
-              </p>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--ink-secondary)]">
-                {viewMode === "saved"
-                  ? "Save standout threads from any channel to keep them here."
-                  : activeChannel
-                    ? "Select Generate wave to spin up fresh Reddit, 4chan, X, and essay threads."
-                    : "Pick a few topics or attach a book to turn your interests into a continuous feed."}
-              </p>
-              {!activeChannel && viewMode === "feed" && (
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(true)}
-                  className="mt-5 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
-                >
-                  Create a channel
-                </button>
+        {/* Planet Viewport or Saved Archive */}
+        <div className="flex-1">
+          {viewMode === "saved" ? (
+            <div className="mx-auto max-w-[740px] px-6 py-8 sm:px-10">
+              <h1 className="font-serif-display border-b border-[var(--rule)] pb-4 text-3xl font-medium text-[var(--ink)]">
+                Saved archive
+              </h1>
+              {savedItems.length === 0 ? (
+                <p className="py-16 text-center text-sm text-[var(--ink-muted)]">
+                  Bookmark standout posts from any planet to keep them here.
+                </p>
+              ) : (
+                savedItems.map((item) => (
+                  <FeedCard
+                    key={item.id}
+                    item={item}
+                    onBookmark={(id) => void handleBookmark(id)}
+                    onFeedback={(id, signal) => void api.sendFeedback(id, signal)}
+                    onExpand={handleExpandItem}
+                    onRemix={handleRemixItem}
+                    exportUrl={api.getExportUrl(item.id, "md")}
+                  />
+                ))
               )}
             </div>
+          ) : !planetProps ? (
+            <div className="flex h-full min-h-[60vh] flex-col items-center justify-center px-6 text-center">
+              <h1 className="font-serif-display text-3xl font-medium text-[var(--ink)]">
+                Build your first universe
+              </h1>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
+                Each channel spawns four distinct worlds—a Reddit forum, a 4chan board, an X
+                timeline, and an independent magazine—built around your interests and books.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCreate(true)}
+                className="mt-6 rounded-md bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+              >
+                Create a channel
+              </button>
+            </div>
+          ) : activePlanet === "reddit" ? (
+            <RedditPlanet {...planetProps} />
+          ) : activePlanet === "chan" ? (
+            <ChanPlanet {...planetProps} />
+          ) : activePlanet === "tweet" ? (
+            <TweetPlanet {...planetProps} />
           ) : (
-            displayedItems.map((item) => (
-              <FeedCard
-                key={item.id}
-                item={item}
-                onBookmark={(id) => void handleBookmark(id)}
-                onFeedback={(id, signal) => void api.sendFeedback(id, signal)}
-                onExpand={handleExpandItem}
-                onRemix={handleRemixItem}
-                exportUrl={api.getExportUrl(item.id, "md")}
-              />
-            ))
+            <BlogPlanet {...planetProps} />
           )}
         </div>
       </main>
 
-      {/* Right Rail: Quiet Flat Tuner & Sources Inspector */}
+      {/* Right Rail: Quiet Universe Physics & Sources Inspector */}
       <aside className="hidden border-l border-[var(--rule)] bg-[var(--surface)] lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto">
         {activeChannel ? (
           <div className="divide-y divide-[var(--rule)]">
             <section className="space-y-4 p-5">
               <h2 className="text-xs font-semibold text-[var(--ink)]">
-                Channel tuning
+                Universe physics
               </h2>
 
               <div className="space-y-1.5">
@@ -767,7 +832,7 @@ export function Channel92Shell() {
             <section className="space-y-3 p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-[var(--ink)]">
-                  Sources
+                  Attached sources
                 </h2>
                 <span className="font-mono-data text-[11px] text-[var(--ink-muted)]">
                   {channelSources.length}
@@ -830,7 +895,7 @@ export function Channel92Shell() {
           </div>
         ) : (
           <div className="p-5 text-xs leading-relaxed text-[var(--ink-muted)]">
-            Select or create a channel to adjust debate friction, tone, depth, or attach reading sources.
+            Select or create a channel universe to tune debate friction, tone, depth, or attach books and articles.
           </div>
         )}
       </aside>
